@@ -189,6 +189,7 @@ end
 -- where = "all", "login" or "afk"
 function S.Use(got, where)
   local look = W.Look()
+  L.Keep(got.play and where == "all" and L.ALL or { "both", "afk", "login" }, true)
   local function put(k, q) if q then look[k] = W.Copy(q) end end
   if where == "all" then
     if got.both then put("both", got.both); look.same = true

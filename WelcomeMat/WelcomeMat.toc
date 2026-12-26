@@ -2,7 +2,7 @@
 ## Title: |cff5aa9ffWelcome Mat|r
 ## Notes: A welcome screen when you log in and an AFK screen when you're away, over the live game. Build your own from 27 pieces, share it with friends, add your music and your own watermark.
 ## Author: Fatedfr
-## Version: 0.1.7
+## Version: 0.1.8
 ## X-License: All Rights Reserved
 ## IconTexture: Interface\AddOns\WelcomeMat\Media\icon
 ## SavedVariables: WelcomeMatDB

@@ -85,14 +85,28 @@ W:On("PLAYER_ENTERING_WORLD", function(login, reload)
   end
   c.cur.ended = nil
   G.settled = true
+  if (c.cur.gold0 or 0) > 0 and (W.Data.Call(GetMoney) or 0) > 0 then G.money() end
   W.After(6, function() if G.mail == nil then G.mail = HasNewMail and HasNewMail() and true or false end end)
 end)
-local function money() local c = cur(); local m = W.Data.Call(GetMoney); if c and m then c.gold = m - (c.gold0 or 0); W.Char().gold = m end W:Send("WM_DATA") end
+-- (logging out, the game already says 0: the last sum it told while playing counts)
+local function money() if G.leaving or not G.settled then return end local c = cur(); local m = W.Data.Call(GetMoney); if c and m then c.gold = m - (c.gold0 or 0); W.Char().gold = m end W:Send("WM_DATA") end
 W:On("PLAYER_MONEY", money)
+G.money = money
+W:On("WM_DB", function()          -- sums that 0.1.7 and older wrote down wrong for that reason, once
+  if W.db.goldFix then return end
+  W.db.goldFix = true
+  for _, c in pairs(W.db.chars) do
+    if type(c) == "table" then
+      local g0 = type(c.cur) == "table" and tonumber(c.cur.gold0) or 0
+      if c.gold == 0 and g0 > 0 then c.gold = g0 end
+      for _, s in ipairs({ c.cur or 0, c.last or 0 }) do if type(s) == "table" and (tonumber(s.gold0) or 0) > 0 and s.gold == -s.gold0 then s.gold = nil end end
+    end
+  end
+end)
 W:On("PLAYER_LOGOUT", function()
   local c = cur()
   if not c then return end
-  money()
+  G.leaving = true
   c.ended = W.Now(); c.dur = c.ended - (c.start or c.ended)
 end)
 W:On("QUEST_TURNED_IN", function() local c = cur(); if c then c.quests = (c.quests or 0) + 1 end W:Send("WM_DATA") end)

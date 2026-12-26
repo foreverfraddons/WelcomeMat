@@ -112,7 +112,8 @@ local function button(p)
   local b = CreateFrame("Button", nil, p)
   b.t = T.Text(b, 17, "b", false); b.t:SetJustifyV("MIDDLE"); b.t:SetWordWrap(false)
   b.i = b:CreateTexture(nil, "ARTWORK")
-  b:SetScript("OnClick", function(s) T.Blur(); if s.act and not s.off then W.Try(s.act) end end)
+  b:SetScript("OnClick", function(s) T.Blur(); if s.pulled then s.pulled = nil return end if s.act and not s.off then W.Try(s.act) end end)
+  b:SetScript("OnMouseDown", function(s, m) s.pulled = nil; if m == "LeftButton" and s.drag and not s.off then W.Try(s.drag, s) end end)
   local function paint(s, over)
     local r, g, bl = T.Hex(W.Setup and W.Setup.Accent() or "#5aa9ff")
     if s.on then T.Paint(s, r, g, bl, over and .5 or .38, 8, true, r, g, bl, .9)
@@ -127,10 +128,10 @@ local function button(p)
   return b
 end
 T.NewButton = button
--- opt: on, main, off, icon, left
+-- opt: on, main, off, icon, left, drag (called when it is pressed: it can be pulled out of the menu)
 function T.SetButton(b, text, act, opt)
   opt = opt or {}
-  b.act, b.on, b.main, b.off = act, opt.on, opt.main, opt.off
+  b.act, b.on, b.main, b.off, b.drag = act, opt.on, opt.main, opt.off, opt.drag
   T.SetFont(b.t, opt.size or 17, "b", opt.main or opt.on)
   b.t:SetText(""); b.t:SetText(text or "")
   b.t:ClearAllPoints()
@@ -156,6 +157,14 @@ function List:Buttons(l, per, h)
     T.SetButton(b, d[1], d[2], d[3])
     if c == per - 1 or i == #l then self:Gap(h + g) end
   end
+end
+-- one wide button with an X behind it
+function List:Row(text, act, del, on)
+  local b, x = self:Take("bt", button), self:Take("bt", button)
+  self:At(b, 0, 0, self.w - 44, 36); self:At(x, self.w - 36, 0, 36, 36)
+  T.SetButton(b, text, act, { left = true, on = on, size = 16 })
+  T.SetButton(x, "", del, { icon = "close" })
+  self:Gap(44)
 end
 -- one of several: { { value, text } ... }
 function List:Choice(text, l, value, set, per)

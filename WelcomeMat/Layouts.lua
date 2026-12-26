@@ -192,3 +192,73 @@ function W.OwnLook(on)
 end
 function L.Slot(which, same) if which ~= "play" and same then return "both" end return which end
 function W.ScreenOf(which) local look = W.Look(); return look[L.Slot(which, look.same)] end
+
+-- ------------------------------------------------------------------ saved screens
+-- User 2026-12-26: "There need to be a way to prevent losing my current setup, I accidentally pressed one of the presets and lost my
+-- whole setup". Whatever takes the place of a screen you made yourself first puts that screen aside here, in the saved file.
+L.SLOTS = { login = "Login screen", afk = "AFK screen", both = "Login and AFK screen", play = "Watermark" }
+L.KEPT, L.SAVED = 20, 40         -- at most: kept by themselves (then the oldest goes), saved by you
+local function same(a, b)
+  if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+  for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+  for k in pairs(b) do if a[k] == nil then return false end end
+  return true
+end
+-- more than a ready-made one: something would be lost with it. all = also when only its colours are yours
+function L.Own(slot, all)
+  local look = W.Look()
+  local q = look[slot]
+  if slot == "play" then return look.mark ~= "sample.tga" or not same(q.list, L.Mend({}).play.list) end
+  local a, b = W.Copy(q), L.Make(q.preset)
+  -- (without pieces there can still be a camera, songs, a pose; its colours alone are nothing to keep)
+  if #q.list == 0 then b.list, all = {}, false end
+  a.sc.on, a.sc.wh = b.sc.on, b.sc.wh          -- (whether it opens by itself stays as it is anyway)
+  if not all then a.acc, a.dark = b.acc, b.dark end
+  return not same(a, b)
+end
+function L.SavedAs(slot)
+  local look = W.Look()
+  for _, e in ipairs(W.db.saved) do
+    if (e.which == "play") == (slot == "play") and same(e.q, look[slot]) and (slot ~= "play" or e.mark == look.mark) then return e end
+  end
+end
+function L.SavedCount() local n = 0; for _, e in ipairs(W.db.saved) do if not e.auto then n = n + 1 end end return n end
+-- one about to be used stays: to the front, before others kept by themselves push out the oldest
+function L.Front(e) local l = W.db.saved; local i = W.Has(l, e); if i then table.remove(l, i); table.insert(l, 1, e) end end
+-- put aside the screen in a slot; without a name it is one kept by itself -> its entry, nil when there is no room
+function L.Save(slot, name)
+  local look, l = W.Look(), W.db.saved
+  local e = L.SavedAs(slot)
+  if e and not name then
+    if e.auto then table.remove(l, W.Has(l, e)); table.insert(l, 1, e); e.at = W.Now() end
+    return e
+  end
+  if name and L.SavedCount() >= L.SAVED then return nil end
+  if e then table.remove(l, W.Has(l, e)) else e = { q = W.Copy(look[slot]) } end
+  e.which, e.at, e.name, e.auto = slot, W.Now(), name, not name
+  if slot == "play" then e.mark, e.playOn = look.mark, look.playOn end
+  table.insert(l, 1, e)
+  local n = 0
+  for i = 1, #l do if l[i].auto then n = n + 1 end end
+  for i = #l, 1, -1 do if n > L.KEPT and l[i].auto then table.remove(l, i); n = n - 1 end end
+  return e
+end
+-- before something else comes in their place -> true when one was yours
+function L.Keep(slots, all)
+  local any = false
+  for _, s in ipairs(slots) do if L.Own(s, all) then L.Save(s); any = true end end
+  return any
+end
+L.ALL = { "play", "both", "afk", "login" }
+function L.SavedName(e) return e.name and W.Safe(e.name) or (L.SLOTS[e.which] .. ", " .. date("%d %b %H:%M", e.at)) end
+W:On("WM_DB", function()
+  local ok = {}
+  for _, e in ipairs(W.db.saved) do
+    local q = type(e) == "table" and L.SLOTS[e.which or ""] and L.Clean(e.q)
+    if q then
+      ok[#ok + 1] = { q = q, which = e.which, at = tonumber(e.at) or 0, name = type(e.name) == "string" and e.name or nil, auto = type(e.name) ~= "string",
+        mark = e.which == "play" and L.File(e.mark or "sample.tga") or nil, playOn = e.which == "play" and e.playOn == true or nil }
+    end
+  end
+  W.db.saved = ok
+end)

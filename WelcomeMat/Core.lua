@@ -7,8 +7,8 @@
 local ADDON, W = ...
 _G.WelcomeMat = W
 W.name = ADDON or "WelcomeMat"
-W.version = "0.1.7"
-W.REV = 8
+W.version = "0.1.8"
+W.REV = 9
 W.DIR = "Interface\\AddOns\\" .. W.name .. "\\"
 W.MEDIA = W.DIR .. "Media\\"
 if _G.CommandCenter and _G.CommandCenter.ModuleRev then pcall(_G.CommandCenter.ModuleRev, _G.CommandCenter, "WelcomeMat", W.REV) end
@@ -113,6 +113,7 @@ local DEFAULT = {
   chars = {},            -- [guid] = { name, look (own screens), last (session), mail, todo ... }
   minimap = { angle = 200, hide = false },
   shareName = "My screens",
+  saved = {},            -- screens put aside: { name, auto, which, at, q, mark, playOn }, newest first (Layouts.lua)
 }
 local function fill(d, s)
   for k, v in pairs(s) do

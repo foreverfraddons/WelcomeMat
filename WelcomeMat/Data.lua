@@ -469,9 +469,10 @@ end
 function G.session()
   local l = W.Char().last
   if not (l and l.dur) then return { title = "Last session", v = "None yet", tv = "-", tl = "Last session", none = "It is counted from today on" } end
-  local g = l.gold or 0
-  local rows = { { "Gold", (g < 0 and "-" or "+") .. W.Money(g), c = g < 0 and WARN or GOOD }, { "Quests done", tostring(l.quests or 0) } }
-  if l.best then rows[3] = { "Best drop", Safe(l.best), c = ({ [2] = "#5bd75b", [3] = "#4f9dff", [4] = "#c08bff", [5] = "#ff9d3c" })[l.bestq] } end
+  local g, rows = l.gold, {}
+  if g then rows[1] = { "Gold", (g < 0 and "-" or "+") .. W.Money(g), c = g < 0 and WARN or GOOD } end
+  rows[#rows + 1] = { "Quests done", tostring(l.quests or 0) }
+  if l.best then rows[#rows + 1] = { "Best drop", Safe(l.best), c = ({ [2] = "#5bd75b", [3] = "#4f9dff", [4] = "#c08bff", [5] = "#ff9d3c" })[l.bestq] } end
   return { title = "Last session", v = W.Lasts(l.dur), tv = W.Lasts(l.dur), tl = "Last session", rows = rows }
 end
 function G.music() local n = W.Scene.TrackName(); return { title = W.Scene.playing and "Now playing" or "Music", v = n, vs = 28, wide = true, tv = n, ts = 21, tl = "Music" } end
