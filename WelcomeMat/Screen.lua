@@ -1,0 +1,284 @@
+-- Opening and closing the screens: when you log in, when you are away, and the watermark while you play.
+-- The game goes on behind it; the interface is only made invisible (never closed), and comes back whatever closes the screen.
+-- Anything that needs you - a fight, an invite, a ready check, a trade, a duel - closes it at once.
+local W = WelcomeMat
+local T, L = W.Theme, W.Layouts
+local S = {}
+W.Screen = S
+local root, stage, open
+local wmShown
+
+function S.Scale(f)
+  -- 1080 units from top to bottom on every screen
+  local h = (UIParent:GetHeight() or 768) * (UIParent:GetEffectiveScale() or 1)
+  local par = f:GetParent()
+  f:SetScale(h / 1080 / (par and par:GetEffectiveScale() or 1))
+end
+-- The minimap: the game draws its icons (trainers, quests, tracking) itself and they stay when the interface is made invisible (user
+-- 2026-12-25: "didn't hide the map icons"), so the map is really hidden. In a fight addons may not show it again: the game's own state
+-- rule does that, the moment combat starts. A rule another addon (EllesmereUI) put on it is kept and given back.
+local RULE = "[combat] show; hide"
+local map, theirs = nil, nil         -- map: "hidden" by us / "owed" = a fight began, given back after it
+local ours, lost = false, false      -- lost: another addon changed the rule while a screen is open
+if hooksecurefunc and RegisterStateDriver and UnregisterStateDriver then
+  hooksecurefunc("RegisterStateDriver", function(f, state, rule) if f == Minimap and state == "visibility" and not ours then theirs, lost = rule, map == "hidden" end end)
+  hooksecurefunc("UnregisterStateDriver", function(f, state) if f == Minimap and state == "visibility" and not ours then theirs, lost = nil, map == "hidden" end end)
+end
+local function rule(fn, ...) ours = true; local ok, e = pcall(fn, Minimap, "visibility", ...); ours = false; if not ok then W.report(e) end return ok end
+local function hideMap(on)
+  if not (Minimap and RegisterStateDriver and UnregisterStateDriver) then return end
+  if on then
+    if W.InCombat() or map == "hidden" and not lost and not Minimap:IsShown() then return end
+    if not map and not Minimap:IsShown() then return end                   -- (you keep it hidden: nothing to do)
+    if map ~= "hidden" or lost then if not rule(RegisterStateDriver, RULE) then return end map, lost = "hidden", false end
+    if Minimap:IsShown() then Minimap:Hide() end                           -- (another addon showed it meanwhile)
+  elseif map then
+    if W.InCombat() then map = "owed" return end
+    map, lost = nil, false
+    if theirs then rule(RegisterStateDriver, theirs) else rule(UnregisterStateDriver); Minimap:Show() end
+    local E = _G.EllesmereUI                                               -- (it may want the map hidden by now)
+    if type(E) == "table" and E.RequestVisibilityUpdate then pcall(E.RequestVisibilityUpdate) end
+  end
+end
+W:On("PLAYER_REGEN_ENABLED", function() if map == "owed" then hideMap(false) end end)
+local function hideUI(on)
+  hideMap(on)
+  if on then if not S.uiAlpha then S.uiAlpha = UIParent:GetAlpha() or 1 end UIParent:SetAlpha(0)
+  elseif S.uiAlpha then UIParent:SetAlpha(S.uiAlpha > 0 and S.uiAlpha or 1); S.uiAlpha = nil end
+end
+S.HideUI = hideUI
+
+local LAZY = { LSHIFT = 1, RSHIFT = 1, LCTRL = 1, RCTRL = 1, LALT = 1, RALT = 1, LMETA = 1, RMETA = 1, PRINTSCREEN = 1, UNKNOWN = 1 }
+local fast, slow, roster = 0, 0, 0
+local function step(_, dt)
+  if not (open or W.Setup.on) then return end
+  W.Scene.Step(dt)
+  fast, slow, roster = fast + dt, slow + dt, roster + dt
+  if fast >= 1 then fast = 0; if not (W.Setup.on and W.Setup.Busy()) then stage:Refresh({ clock = true, away = true, raid = true, arrow = true }) end end
+  if S.uiAlpha and fast == 0 then hideMap(true) end
+  if slow >= 10 then slow = 0; if not (W.Setup.on and W.Setup.Busy()) then stage:Refresh() end end
+  if roster >= 60 then roster = 0; if stage.pieces.guild and C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) end end
+  stage:Step(dt)                               -- (after what they say: that puts them back in their place)
+  if open then
+    if root.hint.t then root.hint.t = root.hint.t - dt; root.hint:SetAlpha(W.Clamp(root.hint.t, 0, 1) * .8); if root.hint.t <= 0 then root.hint.t = nil end end
+    if open.q.fade and open.how ~= "preview" then
+      -- (closes by itself - not while the mouse is on a piece)
+      local over = stage.pop and stage.pop:IsShown()
+      for _, p in pairs(stage.pieces) do if p:IsShown() and p.m and p.m.d ~= "head" and p:IsMouseOver() then over = true end end
+      open.left = over and math.max(open.left, 6) or open.left - dt
+      if open.left < 1.5 then root:SetAlpha(W.Clamp(open.left / 1.5, 0, 1)) else root:SetAlpha(1) end
+      if open.left <= 0 then S.Close("faded") end
+    end
+  end
+end
+local function keyDown(_, key)
+  local free = not W.InCombat()
+  if W.Setup.on and not open then
+    local pass = LAZY[key] or GetBindingFromClick and GetBindingFromClick(key) == "SCREENSHOT"
+    if free then root:SetPropagateKeyboardInput(pass and true or not W.Setup.Key(key)) end
+    return
+  end
+  if not open then return end
+  local sc = open.q.sc
+  local esc = key == "ESCAPE"
+  if free then root:SetPropagateKeyboardInput(not esc) end
+  if LAZY[key] or (GetBindingFromClick and GetBindingFromClick(key) == "SCREENSHOT") then return end
+  if esc and stage.pop and stage.pop:IsShown() then stage:ClosePop() return end
+  local act = GetBindingAction and W.Plain(GetBindingAction(key))
+  local chat = sc.ui and (act == "OPENCHAT" or act == "OPENCHATSLASH" or act == "REPLY" or act == "REPLY2")      -- (you'd type into something you can't see)
+  if esc or chat or sc.exit == "key" and GetTime() - open.at > .4 then S.Close("key") end
+end
+local function build()
+  root = CreateFrame("Frame", "WelcomeMatScreen", nil)
+  S.root = root
+  root:Hide()
+  root:SetFrameStrata("FULLSCREEN_DIALOG"); root:SetFrameLevel(10)
+  root:SetAllPoints(UIParent)
+  S.Scale(root)
+  root.top, root.bottom = root:CreateTexture(nil, "BACKGROUND"), root:CreateTexture(nil, "BACKGROUND")
+  for _, t in ipairs({ root.top, root.bottom }) do t:SetColorTexture(0, 0, 0, 1); t:SetHeight(86) end
+  root.top:SetPoint("TOPLEFT"); root.top:SetPoint("TOPRIGHT"); root.bottom:SetPoint("BOTTOMLEFT"); root.bottom:SetPoint("BOTTOMRIGHT")
+  root.hint = T.Text(root, 20, "b"); root.hint:SetPoint("BOTTOM", 0, 20); root.hint:SetWordWrap(false); root.hint:SetShadowColor(0, 0, 0, .9); root.hint:SetShadowOffset(1.5, -1.5)
+  root.x = T.NewButton(root); root.x:SetSize(34, 34); root.x:SetPoint("TOPRIGHT", -14, -10); root.x:SetFrameLevel(300)
+  stage = W.Pieces.Stage(root)
+  S.stage = stage
+  root:SetScript("OnUpdate", step)
+  root:SetScript("OnKeyDown", keyDown)
+  root:SetScript("OnKeyUp", function(_, key) if key == W.Setup.HIDEKEY then W.Setup.wait = nil; W.Setup.Peek(false) end end)
+  root:SetScript("OnMouseDown", function(_, b)
+    if not open then if W.Setup.on then T.Blur(); W.Setup.Pick(nil) end return end
+    if stage.pop and stage.pop:IsShown() then stage:ClosePop() return end
+    if open.q.sc.exit == "key" and GetTime() - open.at > .4 then S.Close("click") end
+  end)
+  root:SetScript("OnHide", function() hideUI(false) end)
+end
+S.Build = function() if not root then build() end S.Scale(root) return root, stage end
+
+-- the frame dressed for a screen; keys and mouse as it needs them
+function S.Dress(q, keys)
+  root.top:SetShown(q.bars); root.bottom:SetShown(q.bars)
+  local take = keys or q.sc.ui or q.sc.exit == "key"
+  root:EnableMouse(take and true or false)
+  if not W.InCombat() then
+    root:EnableKeyboard(take and true or false)
+    if take then root:SetPropagateKeyboardInput(true) end
+  end
+  hideUI(q.sc.ui)
+end
+function S.Showing() return open and open.which or nil end
+-- what we did ourselves (a pose, a sent message) can end being "away": that doesn't close the screen
+function S.OwnDoing() S.own = GetTime() + 4 end
+
+local EXIT = { key = "Press any key to go on", move = "Start moving to go on", btn = "" }
+-- how = nil (for real) or "preview" (from the setup); since = when you went away
+function S.Open(which, how, since)
+  if W.InCombat() or not W.db then return false end
+  if W.Setup.on then how = "preview" end                       -- (typed in the setup: it comes back afterwards)
+  if how ~= "preview" and UnitIsDeadOrGhost and W.Plain(UnitIsDeadOrGhost("player")) then return false end      -- (you need its buttons)
+  if open then S.Close("again") end
+  local q = W.ScreenOf(which)
+  S.Build()
+  open = { which = which, q = q, how = how, at = GetTime(), left = q.sc.fadeS, ctx = { which = which, since = since or which == "login" and (W.Char().cur or {}).start or W.Now() } }
+  S.sc = q.sc
+  W.Setup.Away(true)
+  W.Scene.Start(q.sc)
+  S.Dress(q)
+  root:SetAlpha(1)
+  root.hint:SetText(EXIT[q.sc.exit]); root.hint.t = 7; root.hint:SetAlpha(.8)
+  root.x:SetShown(q.sc.exit == "btn" or q.sc.exit == "move")
+  T.SetButton(root.x, "", function() S.Close("button") end, { icon = "close" })
+  root:Show()
+  stage.onGrab = nil
+  stage:Show(q, open.ctx, { play = true })
+  for _, t in ipairs({ .7, 2, 4 }) do local o = open; W.After(t, function() if open == o then stage:Refresh() end end) end      -- (what the game knows a moment later)
+  W:Send("WM_OPEN", which)
+  return true
+end
+function S.Close(why)
+  if not open then return end
+  local was = open
+  open = nil
+  W.Scene.Stop()
+  S.sc = nil
+  stage:Clear()
+  root:SetAlpha(1)
+  root:Hide()
+  hideUI(false)
+  W:Send("WM_CLOSE", was.which, why)
+  if was.how == "preview" and why ~= "fight" then W.Setup.Away(false) elseif was.how == "preview" then W.Setup.Close() end
+end
+
+-- ------------------------------------------------------------------ when
+-- user 2026-12-25: kneeling and the camera "worked when I tested it, but didn't when logging in, maybe it tried to run the command to
+-- quickly": entering the world comes while the loading screen is still up. So: a moment after that is gone.
+local entered, first = 0, nil
+local function ready(fn)
+  entered = entered + 1
+  local n, done = entered, false
+  local function go() if not done and n == entered then done = true; fn() end end
+  S.whenLoaded = function() W.After(1.5, go) end
+  W.After(25, go)                              -- (a client that doesn't say when the loading screen goes)
+end
+W:On("LOADING_SCREEN_DISABLED", function() local f = S.whenLoaded; S.whenLoaded = nil; if f then f() end end)
+W:On("PLAYER_ENTERING_WORLD", function(login, reload)
+  -- (moved to another place before it could open: it's still the login one)
+  if login or reload then first = { login, reload } elseif first then login, reload = first[1], first[2] end
+  ready(function()
+    first = nil
+    for _, t in ipairs({ 1, 3 }) do W.After(t, function() if S.wst and wmShown() then S.wst:Refresh() end end) end
+    S.Watermark()
+    if W.Setup.on or open or not (login or reload) then return end
+    local q = W.ScreenOf("login")
+    local wh = q.sc.wh
+    if not q.sc.on or (reload and wh ~= "r") then return end
+    local c, day = W.Char(), date("%Y%m%d")
+    if wh == "d" and c.day == day then return end
+    if (InCinematic and W.Plain(InCinematic())) or (IsInCinematicScene and W.Plain(IsInCinematicScene())) then return end
+    if W.Plain(UnitIsAFK and UnitIsAFK("player")) then return end
+    -- (you are off already, or typing: it doesn't get in the way)
+    local speed = GetUnitSpeed and W.Plain((GetUnitSpeed("player")))
+    if type(speed) == "number" and speed > 0 or GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() then return end
+    if S.Open("login") then c.day = day end
+  end)
+end)
+local function afk()
+  local ok, on = pcall(UnitIsAFK, "player")
+  on = ok and W.Plain(on)
+  if type(on) ~= "boolean" or on == S.afk then return end
+  S.afk = on
+  if on then
+    if open and open.which == "afk" or W.Setup.on then return end
+    local q = W.ScreenOf("afk")
+    if q.sc.on and not (IsInInstance and select(2, IsInInstance()) == "pvp") then S.Open("afk") end
+  elseif open and open.which == "afk" and open.how ~= "preview" and open.q.sc.exit ~= "btn" and GetTime() > (S.own or 0) then S.Close("back") end
+end
+W:On("PLAYER_FLAGS_CHANGED", function(unit) if unit == "player" then afk() end end)
+W:On("PLAYER_ENTERING_WORLD", afk)
+W:On("PLAYER_STARTED_MOVING", function() if open and open.how ~= "preview" and open.q.sc.exit ~= "btn" and GetTime() - open.at > .4 then S.Close("moved") end end)
+W:On("PLAYER_REGEN_DISABLED", function() if open then S.Close("fight") end if W.Setup.on then W.Setup.Close() end end)
+for _, e in ipairs({ "READY_CHECK", "PARTY_INVITE_REQUEST", "TRADE_SHOW", "DUEL_REQUESTED", "RESURRECT_REQUEST", "CONFIRM_SUMMON", "LFG_PROPOSAL_SHOW", "GUILD_INVITE_REQUEST", "PLAYER_DEAD", "START_LOOT_ROLL",
+  "CINEMATIC_START", "PLAY_MOVIE", "PLAYER_LEAVING_WORLD", "GROUP_INVITE_CONFIRMATION", "UPDATE_BATTLEFIELD_STATUS", "PLAYER_CAMPING", "PLAYER_QUITING" }) do
+  W:On(e, function()
+    if e == "UPDATE_BATTLEFIELD_STATUS" then
+      local ready
+      for i = 1, 3 do if GetBattlefieldStatus and W.Plain((GetBattlefieldStatus(i))) == "confirm" then ready = true end end
+      if not ready then return end
+    end
+    if open then S.Close("game") end
+    if W.Setup.on and e ~= "START_LOOT_ROLL" then W.Setup.Close() end
+  end)
+end
+W:On("PLAYER_LOGOUT", function() hideUI(false) end)
+-- what changed says which pieces speak again; nothing named = all of them
+local due
+local function soon(which)
+  if not (open or W.Setup.on) then return end
+  if not which then due = "all" elseif due ~= "all" then due = due or {}; for _, k in ipairs(which) do due[k] = true end end
+  W.Throttle("data", .3, function()
+    local d = due
+    due = nil
+    if d and (open or W.Setup.on and not W.Setup.Busy()) then if d == "all" then stage:Refresh() else stage:Refresh(d) end end
+  end)
+end
+for e, l in pairs({ WM_DATA = false, WM_LOG = { "chat", "missed", "auc" }, WM_MUSIC = { "music" }, GUILD_ROSTER_UPDATE = { "guild" }, FRIENDLIST_UPDATE = { "friends" }, BN_FRIEND_INFO_CHANGED = { "friends" },
+  BAG_UPDATE_DELAYED = { "bags" }, UPDATE_INVENTORY_DURABILITY = { "gear" }, QUEST_LOG_UPDATE = { "next", "route" }, ZONE_CHANGED = { "zone" }, ZONE_CHANGED_NEW_AREA = { "zone" }, UPDATE_FACTION = { "rep" } }) do
+  W:On(e, function() soon(l or nil) end)
+end
+for _, e in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do W:On(e, function() W.After(.2, function() if root then S.Scale(root) end S.Watermark() end) end) end
+
+-- ------------------------------------------------------------------ the watermark while playing
+local wm, wst
+function wmShown() return wm and wm:IsShown() end
+function S.Watermark()
+  local look = W.Look()
+  local m = look.play.list[1]
+  local on = look.playOn and m and not (W.Setup.on or open)
+  if on then
+    local o = m.o
+    local _, kind = IsInInstance and IsInInstance()
+    if o.hc and W.InCombat() or o.hr and kind == "raid" or o.hb and (kind == "pvp" or kind == "arena") then on = false end
+  end
+  if not on then if wm then wm:Hide() end return end
+  if not wm then
+    wm = CreateFrame("Frame", "WelcomeMatWatermark", UIParent)
+    wm:SetAllPoints(UIParent); wm:EnableMouse(false)
+    wst = W.Pieces.Stage(wm)
+    wst.click = false                      -- (clicks go through it, always)
+  end
+  S.wst = wst
+  S.Scale(wm)
+  wm:SetFrameStrata(m.o.layer == "t" and "TOOLTIP" or "BACKGROUND")
+  wm:Show()
+  wst:Show(look.play, { which = "play" })
+end
+W:On("PLAYER_REGEN_DISABLED", function() if wm then local o = W.Look().play.list[1].o; if o.hc then wm:Hide() end end end)
+W:On("PLAYER_REGEN_ENABLED", function() S.Watermark() end)
+W:On("ZONE_CHANGED_NEW_AREA", function() S.Watermark() end)
+W:On("WM_OPEN", function() S.Watermark() end)
+W:On("WM_CLOSE", function() S.Watermark() end)
+W:Command("login", "look at your login screen", function() if not S.Open("login") then W:Print("not during a fight.") end end)
+W:Command("afk", "look at your AFK screen", function() if not S.Open("afk") then W:Print("not during a fight.") end end)
+W:Command("off", "stop both screens from opening by themselves", function()
+  for _, k in ipairs({ "login", "afk", "both" }) do W.Look()[k].sc.on = false end
+  W:Print("both screens stay closed now. /wmat turns them on again (tab Screen).")
+end)

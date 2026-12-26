@@ -1,0 +1,9 @@
+package-as: WelcomeMat
+
+move-folders:
+  WelcomeMat/WelcomeMat: WelcomeMat
+
+ignore:
+  - README.md
+  - LICENSE
+  - .github

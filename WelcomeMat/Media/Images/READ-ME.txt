@@ -1,0 +1,6 @@
+Your own pictures for the Watermark piece go in here.
+
+- .png, .tga, .jpg or .blp. Best 256 x 256 or 512 x 512 (or 512 x 256, 512 x 128, 256 x 512).
+- In the game: /wmat, add the piece "Watermark", and type the file's name with its ending, like mylogo.png
+- The game only sees new files after you close it fully and start it again.
+- Keep a copy somewhere else: an addon manager can empty this folder on an update.

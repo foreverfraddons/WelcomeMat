@@ -1,0 +1,6 @@
+Your own songs go in here.
+
+- .mp3 or .ogg
+- In the game: /wmat, tab "Scene", Music: My own, and type the file names, one on each line, like mysong.mp3
+- The game only sees new files after you close it fully and start it again.
+- Keep a copy somewhere else: an addon manager can empty this folder on an update.

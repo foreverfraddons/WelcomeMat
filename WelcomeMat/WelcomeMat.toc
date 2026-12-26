@@ -1,0 +1,22 @@
+## Interface: 16001, 120007
+## Title: |cff5aa9ffWelcome Mat|r
+## Notes: A welcome screen when you log in and an AFK screen when you're away, over the live game. Build your own from 27 pieces, share it with friends, add your music and your own watermark.
+## Author: Fatedfr
+## Version: 0.1.7
+## X-License: All Rights Reserved
+## IconTexture: Interface\AddOns\WelcomeMat\Media\icon
+## SavedVariables: WelcomeMatDB
+## OptionalDeps: CommandCenter, EverArrow, Questicus, EyeKneed, PsstMessenger, CCMessenger, AltOrders, EllesmereUI
+## X-CommandCenter-Module: 1
+
+Core.lua
+Layouts.lua
+Share.lua
+Theme.lua
+Log.lua
+Data.lua
+Scene.lua
+Pieces.lua
+Screen.lua
+Setup.lua
+Host.lua
