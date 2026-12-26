@@ -81,4 +81,8 @@ local function register()
   })
   tool = ok and v and true or nil
 end
-W:On("PLAYER_LOGIN", function() register(); minimap() end)
+W:On("PLAYER_LOGIN", function()
+  register(); minimap()
+  -- (new files are only read when the game itself starts: after an update with just a /reload the older part goes on alone)
+  if not W.Tools then W.After(6, function() W:Print("the update needs one more step: close the game fully and start it again. Until then the new pieces and scenes aren't there.") end) end
+end)

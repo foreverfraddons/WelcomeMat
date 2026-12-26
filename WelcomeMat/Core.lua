@@ -4,11 +4,12 @@
 --   Layouts  every piece's options, ready-made screens     Share   codes to copy and paste     Theme   fonts and controls
 --   Log      what happened (whispers, sales, sessions)     Data    what each piece says         Scene   camera, pose, music
 --   Pieces   drawing them     Screen   opening and closing, the watermark     Setup   building your own     Host   button, Command Center
+--   Facts    ForeverDB, levels, flights, days     Extra   the pieces since 0.2     Scenes   flight, level up, good night, break, the scene button     Tools   rules, pages, camera shots, guide lines, styles
 local ADDON, W = ...
 _G.WelcomeMat = W
 W.name = ADDON or "WelcomeMat"
-W.version = "0.1.8"
-W.REV = 9
+W.version = "0.2.0"
+W.REV = 10
 W.DIR = "Interface\\AddOns\\" .. W.name .. "\\"
 W.MEDIA = W.DIR .. "Media\\"
 if _G.CommandCenter and _G.CommandCenter.ModuleRev then pcall(_G.CommandCenter.ModuleRev, _G.CommandCenter, "WelcomeMat", W.REV) end
@@ -99,6 +100,7 @@ local ADDONS = {
   Questicus = function() return _G.Questicus end,
   EyeKneed = function() return _G.EyeKneed end,
   AltOrders = function() return _G.AltOrders end,
+  ForeverDB = function() return W.Facts and W.Facts.Has() and W.Facts or nil end,      -- (only loaded when something needs it)
   ["Psst!"] = function()                    -- (CC Messenger until December 2026)
     local a, b = _G.CommandCenter, _G.PsstMessenger or _G.CCMessenger
     return type(a) == "table" and a.ShowMessenger and a or type(b) == "table" and b.ShowMessenger and b or nil
@@ -113,6 +115,10 @@ local DEFAULT = {
   chars = {},            -- [guid] = { name, look (own screens), last (session), mail, todo ... }
   minimap = { angle = 200, hide = false },
   shareName = "My screens",
+  days = {},             -- [yyyymmdd] = gold earned that day (less what was spent), all characters
+  flights = {},          -- ["From>To"] = { s = seconds, n = times, c = copper }
+  notes = {},            -- notes to your own characters: { to = guid, from, text, at }
+  button = { on = true, look = "both", first = false, x = 40, y = 460, ask = true, min = 10, set = false, list = {} },     -- the scene button
   saved = {},            -- screens put aside: { name, auto, which, at, q, mark, playOn }, newest first (Layouts.lua)
 }
 local function fill(d, s)

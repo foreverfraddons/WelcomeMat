@@ -20,17 +20,46 @@ local function turn(deg)
   if deg == 0 or type(FlipCameraYaw) ~= "function" then return end
   if pcall(FlipCameraYaw, deg) then cam.yaw = cam.yaw + deg end
 end
+local SHOTS = { { a = 180, d = "near", m = "still", t = 8, cut = false } }
 local function cameraOn(sc)
   cam = nil
   if sc.cam == "still" and sc.camAng == "back" and sc.camDist == "none" then return end
   local at = GetCameraZoom and W.Plain(GetCameraZoom())
   -- (opened again while the camera still glides back: the distance it was going to)
   if last and GetTime() - last.t < 2.5 then at = last.z end
-  cam = { sc = sc, t = 0, yaw = 0, zoom = at, wait = .3, dir = sc.camDir == "r" and 1 or -1, turn = ({ side = 90, front = 180 })[sc.camAng] }
-  local want = ({ near = 3.5, mid = 8, far = 16 })[sc.camDist]
+  cam = { sc = sc, t = 0, yaw = 0, zoom = at, wait = .3, dir = sc.camDir == "r" and 1 or -1, turn = sc.cam ~= "shots" and ({ side = 90, front = 180 })[sc.camAng] or nil, shots = sc.cam == "shots" and (#sc.shots > 0 and sc.shots or SHOTS) or nil }
+  local want = sc.cam ~= "shots" and ({ near = 3.5, mid = 8, far = 16 })[sc.camDist]
   if want then zoomTo(want); cam.wait = 1 end
 end
 -- you turn with the right button held: your character turns to where the camera looks, so it is behind you - nothing to undo
+-- a little film: one shot after another, over and over. Each has its place round you, how far away, what it does, how long; the camera
+-- glides to the next one, or is there at once.
+local FAR = { near = 3.5, mid = 8, far = 16 }
+local function shotStep(c, dt)
+  dt = math.min(dt, .1)
+  local s = c.shots[c.si or 0]
+  if s then
+    c.st = c.st + dt
+    if c.glide then
+      local was = c.glide
+      c.glide = c.st < 1.8 and (1 - math.cos(math.pi * c.st / 1.8)) / 2 or 1
+      turn(c.way * (c.glide - was))
+      if c.glide >= 1 then c.glide = nil end
+    elseif s.m == "l" or s.m == "r" then turn((s.m == "r" and 1 or -1) * 7 * dt)
+    elseif (s.m == "in" or s.m == "out") and not c.zooms then try(s.m == "in" and MoveViewInStart or MoveViewOutStart, .03); c.zooms = true end
+    if c.st < s.t then return end
+  end
+  if c.zooms then try(MoveViewInStop); try(MoveViewOutStop); c.zooms = nil end
+  if s and #c.shots == 1 and s.m == "still" then c.st = 0 return end
+  c.si, c.st = (c.si or 0) % #c.shots + 1, 0
+  s = c.shots[c.si]
+  local way = (s.a - c.yaw) % 360
+  if way > 180 then way = way - 360 end
+  if s.cut then turn(way) elseif math.abs(way) > .5 then c.way, c.glide = way, 0 end
+  zoomTo(FAR[s.d] or c.zoom)
+end
+-- which one is on, and how far it is (the setup's strip)
+function S.Shot() if cam and cam.shots and cam.shots[cam.si or 0] then return cam.si, cam.st / cam.shots[cam.si].t end end
 local function mine() return IsMouselooking and W.Plain(IsMouselooking()) and true or false end
 local cameraOff
 local function cameraStep(dt)
@@ -39,6 +68,7 @@ local function cameraStep(dt)
   if mine() then cameraOff() return end
   if c.wait then c.wait = c.wait - dt; if c.wait > 0 then return end c.wait = nil end
   if c.turn then turn(c.turn); c.turn = nil return end
+  if c.shots then shotStep(c, dt) return end
   local sc = c.sc
   if sc.cam == "still" then return end
   dt = math.min(dt, .1)                                      -- (a slow moment: it goes on from where it is, without a jump)
@@ -66,7 +96,7 @@ function cameraOff()
 end
 
 -- ------------------------------------------------------------------ what your character does
-local EMOTE = { sit = "SIT", sleep = "SLEEP", dance = "DANCE", kneel = "KNEEL" }
+local EMOTE = { sit = "SIT", sleep = "SLEEP", dance = "DANCE", kneel = "KNEEL", cheer = "CHEER" }
 -- done once the game answers with the emote's own chat line ("You kneel down."); no answer = tried again, four times at most
 -- (sitting down has no chat line: twice, and that's it)
 local doing
@@ -213,6 +243,8 @@ function S.Start(sc, how)
     elseif sc.src ~= "zone" and sc.auto then begin() end
   end
 end
+-- the setup: only the camera, to try it
+function S.Try(sc) cameraOff(); if sc and S.sc then cameraOn(sc) end end
 function S.Step(dt) if S.sc then cameraStep(dt); musicStep(dt) end end
 function S.Stop()
   if not S.sc then return end
@@ -227,7 +259,10 @@ function S.CameraMoving() return cam ~= nil end
 W:On("PLAYER_LOGOUT", function() S.Stop() end)
 W:On("WM_DB", function() if W.db.sound then giveBack() end end)
 -- you walk while the screen is open: the camera is yours again, at once, and stays so
-W:On("PLAYER_STARTED_MOVING", cameraOff)
+-- (carried by a bird, you don't walk)
+local function carried() return UnitOnTaxi and W.Plain(UnitOnTaxi("player")) == true end
+S.Carried = carried
+W:On("PLAYER_STARTED_MOVING", function() if not carried() then cameraOff() end end)
 -- 0.1.5 and older used the game's camera spot number 5: given back to the game, once for each character (asked for by name only, not gone to)
 W:On("PLAYER_ENTERING_WORLD", function()
   local c = W.Char()

@@ -28,6 +28,7 @@ local function newHit(p) local b = CreateFrame("Button", nil, p); b.hl = b:Creat
   b:SetScript("OnClick", function(s) if s.act then W.Try(s.act) end end)
   return b end
 local function newButton(p) return T.NewButton(p) end
+local DOT = "Interface\\Buttons\\WHITE8X8"
 
 -- text: as wide as it is, at most `max` (then it wraps, or ends in "..." with one line)
 local function text(p, str, size, a)
@@ -105,7 +106,9 @@ local function full(p, d)
     y = y + 6
     local a, b = take(p, "bar", newIcon), take(p, "bar", newIcon)
     a:SetTexture("Interface\\Buttons\\WHITE8X8"); a:SetVertexColor(1, 1, 1, .18); a:SetSize(iw, 6); at(a)
-    b:SetTexture("Interface\\Buttons\\WHITE8X8"); local r, g, bl = T.Hex(d.c and colour(p, d.c) or p.acc); b:SetVertexColor(r, g, bl, 1); b:SetSize(math.max(1, iw * W.Clamp(d.bar, 0, 1)), 6); at(b)
+    local r, g, bl = T.Hex(d.barc or d.c and colour(p, d.c) or p.acc)
+    if d.bar2 then local e = take(p, "bar", newIcon); e:SetTexture(DOT); e:SetVertexColor(r, g, bl, .45); e:SetSize(math.max(1, iw * W.Clamp(d.bar2, 0, 1)), 6); at(e); b:SetDrawLayer("ARTWORK", 2) else b:SetDrawLayer("ARTWORK", 0) end
+    b:SetTexture("Interface\\Buttons\\WHITE8X8"); b:SetVertexColor(r, g, bl, 1); b:SetSize(math.max(1, iw * W.Clamp(d.bar, 0, 1)), 6); at(b)
     y = y + 12
   end
   -- the lines
@@ -121,18 +124,31 @@ local function full(p, d)
       if r.check then
         local i = take(p, "i", newIcon); i:SetSize(22, 22); i:SetTexture(T.Icon(r.done and "check" or "box0")); i:SetVertexColor(T.Hex(r.done and T.GOOD or T.TEXT)); at(i, 0, y + 3); x = 32
       end
+      if r.ic then local i = take(p, "i", newIcon); i:SetSize(19, 19); i:SetTexture(T.Icon(r.ic)); i:SetVertexColor(T.Hex(colour(p, r.icc) or T.TEXT)); at(i, 0, y + 5); x = 28 end
+      if r.dot then local i = take(p, "dot", newIcon); i:SetTexture(DOT); i:SetSize(10, 10); i:SetVertexColor(T.Hex(r.dot)); at(i, 0, y + 10); x = 20 end
       if r.btn and r.fn then
         local b = take(p, "b", newButton)
-        T.SetButton(b, r.btn, say(p, r.a or r[1], r.fn), { size = 16 }); b:SetSize(84, 26); b:SetPoint("TOPRIGHT", p, "TOPRIGHT", -px, -(y + 1))
+        T.SetButton(b, r.btn, say(p, r.a or r[1], r.fn), { size = 16 }); b:SetSize(84, r.under and 34 or 26); b:SetPoint("TOPRIGHT", p, "TOPRIGHT", -px, -(y + (r.under and 6 or 1)))
         right = right - 94
+      end
+      if r.now then         -- (what it was, what it is, how much more)
+        local a, aw = text(p, r.now, 19, { bold = true }); a:SetPoint("TOPRIGHT", p, "TOPLEFT", px + right - 62, -(y + 3))
+        local b, bw = text(p, r.was or "", 19, { hex = T.DIM }); b:SetPoint("TOPRIGHT", p, "TOPLEFT", px + right - 70 - aw, -(y + 3))
       end
       local tail = r[2] ~= "" and r[2] or r.sub
       if tail then
         local f, fw = text(p, tail, 19, { hex = r[2] ~= "" and (colour(p, r.c) or T.TEXT) or T.DIM, max = math.floor(iw * .5), lines = 1, bold = r[2] ~= "" })
         f:SetPoint("TOPRIGHT", p, "TOPLEFT", px + right, -(y + 3)); right = right - fw - 12
       end
-      local f, _, h = text(p, r[1], 19, { max = right - x, lines = r.two and 2 or 1, alpha = (r.done or r.dim) and .55 or 1 }); at(f, x, y + 3)
+      local f, _, h = text(p, r[1], 19, { max = right - x, lines = r.two and 2 or 1, alpha = (r.done or r.dim) and .55 or 1, hex = r.hex }); at(f, x, y + 3)
+      if r.under then local f2, _, h2 = text(p, r.under, 18, { hex = T.DIM, max = right - x, lines = 1 }); at(f2, x, y + 3 + h); h = h + h2 end
       y = y + math.max(30, h + 8)
+      if r.bar then
+        local a, b = take(p, "bar", newIcon), take(p, "bar", newIcon)
+        a:SetTexture(DOT); a:SetVertexColor(1, 1, 1, .18); a:SetSize(iw, 6); at(a, 0, y - 1); a:SetDrawLayer("ARTWORK", 0)
+        b:SetTexture(DOT); b:SetVertexColor(T.Hex(r.barc and colour(p, r.barc) or p.acc)); b:SetSize(math.max(1, iw * W.Clamp(r.bar, 0, 1)), 6); at(b, 0, y - 1); b:SetDrawLayer("ARTWORK", 1)
+        y = y + 11
+      end
       if r.check then
         local b = take(p, "hit", newHit); b.act = r.fn; b:SetSize(iw + 12, y - top); b:SetPoint("TOPLEFT", p, "TOPLEFT", px - 6, -top)
       end
@@ -164,6 +180,8 @@ local function full(p, d)
     end
     y = y + 42
   end
+  if d.foot and not hidden(o, "sub") then local f, _, h = text(p, d.foot, 17, { hex = T.DIM, max = iw }); at(f, 0, y + 2); y = y + h + 5 end
+  if d.need and p.miss ~= "hide" then local f, _, h = text(p, d.need, 16, { hex = T.WARN, max = iw }); at(f, 0, y + 2); y = y + h + 5 end
   if d.btns and #d.btns > 0 and not hidden(o, "btns") then
     local l = {}
     for _, b in ipairs(d.btns) do if W.Have(b.req) or p.miss ~= "hide" then l[#l + 1] = b end end
@@ -175,7 +193,7 @@ local function full(p, d)
       local s = p.said[id]
       local lab = not ok and b[1] .. " (requires " .. b.req .. ")" or s and s[2] > GetTime() and s[1] or b[1]
       local f = take(p, "b", newButton)
-      T.SetButton(f, lab, say(p, id, b[2]), { off = not ok or b.off, on = s and s[2] > GetTime() and ok })
+      T.SetButton(f, lab, say(p, id, b[2]), { off = not ok or b.off, on = s and s[2] > GetTime() and ok, main = b.main and ok })
       f.t:SetWidth(0)
       local bw = math.min(iw, math.ceil(f.t:GetUnboundedStringWidth()) + 28)
       if x > 0 and x + bw > iw then x = 0; y = y + 42 end
@@ -292,10 +310,13 @@ local function mark(p)
   return w, y
 end
 
+-- what a piece that draws itself (Extra.lua) needs of the above
+P.K = { take = take, text = text, icon = newIcon, hit = newHit, button = newButton, colour = colour, hidden = hidden, say = say, full = full, DOT = DOT }
+
 -- ------------------------------------------------------------------ a stage
 local Stage = {}
 Stage.__index = Stage
-function P.Stage(root) return setmetatable({ root = root, pieces = {}, made = {} }, Stage) end
+function P.Stage(root) return setmetatable({ root = root, pieces = {}, made = {}, page = 1 }, Stage) end
 
 -- how far a piece has to move to be wholly on the screen: right, down (0, 0 = it is)
 function P.Inside(st, p)
@@ -339,11 +360,11 @@ local function newPiece(st)
 end
 function Stage:Draw(p, m, over)
   p.m, p.key, p.o, p.n = m, m.k, P.Opt(m.o), {}
-  p.edit, p.acc, p.miss, p.panel = self.edit, self.q.acc, self.q.sc.miss, m.s == "panel"
+  p.edit, p.acc, p.miss, p.panel = self.edit, L.Accent(self.q), self.q.sc.miss, m.s == "panel" and self.q.sc.tint ~= "text"
   p.shadow = not p.panel
   local def = L.PIECES[m.k]
   local d = W.Data.Get(m.k, p.o, self.ctx)
-  p.d = d
+  p.d, p.def = d, def
   local j = p.panel and "LEFT" or ({ l = "LEFT", r = "RIGHT", c = "CENTER" })[m.at:sub(2)]
   local w, h
   local how = over or m.d
@@ -351,21 +372,24 @@ function Stage:Draw(p, m, over)
   else
     if p.model then p.model:Hide(); p.cap:SetText("") end
     if def.mark then w, h = mark(p)
+    elseif def.draw and (how == "full" or def.own) and not d.missing then w, h = def.draw(p, d, how)
     elseif how == "full" and not d.missing then w, h = full(p, d)
     elseif how == "tile" then w, h = tile(p, d, j)
     else w, h = head(p, d, j) end
   end
   tidy(p)
   p:SetSize(math.max(8, w), math.max(8, h))
-  local dark = p.o.dark and p.o.dark / 100 or self.q.dark
+  local pr, pg, pb, dark, rd, bd = L.Panel(self.q)
+  if p.o.dark then dark = p.o.dark / 100 * (self.q.sc.tint == "glass" and .42 or 1) end
   local r, g, b = T.Hex(p.acc)
-  T.Paint(p, .031, .047, .067, p.panel and dark or 0, p.o.rd, p.panel and p.o.bd and true or false, r, g, b, 1)
+  T.Paint(p, pr, pg, pb, p.panel and dark or 0, p.m.o.rd or rd, p.panel and (p.o.bd or bd) and true or false, r, g, b, self.q.sc.tint == "glass" and .6 or 1)
   p.alpha = p.o.op / 100 * (d.missing and .55 or 1)
   -- in the setup the piece itself is what you take hold of, not what's on it
   local lv = p:GetFrameLevel()
-  for kind, up in pairs({ hit = 1, b = 2 }) do for i = 1, p.n[kind] or 0 do local f = p.bits[kind][i]; f:SetFrameLevel(lv + up); f:EnableMouse(not p.edit) end end
+  for kind, up in pairs({ hit = 1, b = 2, card = 2 }) do for i = 1, p.n[kind] or 0 do local f = p.bits[kind][i]; f:SetFrameLevel(lv + up); f:EnableMouse(not p.edit) end end
   if p.model then p.model:SetFrameLevel(lv + 1) end
   local tappable = def.model and (p.o.tap ~= "none" or p.o.turn == "m") or m.d == "tile" and not over and L.Full(m.k) and p.o.tap ~= "none" and not d.missing
+  if def.own then tappable = false end
   p:EnableMouse(self.click ~= false and (p.edit or tappable) and true or false)
   p.fresh = nil
 end
@@ -374,24 +398,66 @@ function Stage:Show(q, ctx, opt)
   opt = opt or {}
   self.q, self.ctx, self.edit = q, ctx, opt.edit
   self:ClosePop()
+  if opt.play then self.page, self.turned = 1, GetTime() end
+  self.page = math.min(self.page, q.pages or 1)
+  local grp = {}               -- (pieces in one group arrive together: with the first of them)
+  for _, m in ipairs(q.list) do if m.grp then grp[m.grp] = math.min(grp[m.grp] or 9, m.o.dl or 0) end end
   local keep = {}
   for i, m in ipairs(q.list) do
     local p = self.pieces[m.k]
     if not p then p = table.remove(self.made) or newPiece(self); self.pieces[m.k] = p; p.fresh, p.emote, p.mkey = true, nil, nil end
     keep[m.k] = true
     p:SetFrameLevel(self.root:GetFrameLevel() + 2 + i * 3)
-    if opt.play then p.said, p.t0, p.fresh = {}, GetTime() + (tonumber(p.o and m.o.dl or m.o.dl) or 0), true end
+    if opt.play then p.said, p.t0, p.fresh = {}, GetTime() + (m.grp and grp[m.grp] or tonumber(m.o.dl) or 0), true end
     if not opt.play then p.t0 = nil end
     p.turnBy, p.grab, p.turned = 0, nil, nil
     self:One(p, m)
   end
   for k, p in pairs(self.pieces) do if not keep[k] then p:Hide(); p.m = nil; self.pieces[k] = nil; self.made[#self.made + 1] = p end end
+  self:Dots()
   self:Step(0)
+end
+-- pages: a dot for each at the bottom, pressed to go there
+function Stage:Dots()
+  local n = self.click ~= false and self.q.pages or 1
+  local f = self.dots
+  if n < 2 then if f then f:Hide() end return end
+  if not f then f = CreateFrame("Frame", nil, self.root); f.b = {}; self.dots = f; f:SetFrameLevel(self.root:GetFrameLevel() + 140) end
+  local r, g, b = T.Hex(L.Accent(self.q))
+  for i = 1, math.max(n, #f.b) do
+    local d = f.b[i]
+    if not d then
+      d = CreateFrame("Button", nil, f); f.b[i] = d
+      d:SetSize(30, 30); d:SetPoint("LEFT", 6 + (i - 1) * 32, 0)
+      d.t = d:CreateTexture(nil, "ARTWORK"); d.t:SetTexture(DOT); d.t:SetSize(14, 14); d.t:SetPoint("CENTER")
+      d:SetScript("OnClick", function() self:Turn(i) end)
+    end
+    d:SetShown(i <= n)
+    if i == self.page then d.t:SetVertexColor(r, g, b, 1) else d.t:SetVertexColor(1, 1, 1, .6) end
+  end
+  f:SetSize(n * 32 + 10, 34); f:ClearAllPoints(); f:SetPoint("BOTTOM", self.root, "BOTTOM", 0, 50)
+  T.Paint(f, .031, .047, .067, .7, 0)
+  f:Show()
+end
+function Stage:Turn(i)
+  if not self.q or i == self.page then return end
+  self:ClosePop()
+  self.page, self.turned = i, GetTime()
+  for _, m in ipairs(self.q.list) do
+    local p = self.pieces[m.k]
+    if p and p.m then
+      if not self.edit and (m.pg or 1) == i then p.t0 = GetTime() + math.min(tonumber(m.o.dl) or 0, .6) end
+      self:One(p, m)
+    end
+  end
+  self:Dots()
+  if self.onTurn then self.onTurn(i) end
 end
 function Stage:One(p, m)
   -- (one piece that fails never stops the others)
   if not W.Try(self.Draw, self, p, m) then p:Hide() return end
   local gone = not self.edit and (p.d.missing and self.q.sc.miss == "hide" or p.o.vis == "warn" and not p.d.warn)
+  if m.pg ~= 0 and (m.pg or 1) ~= self.page and (self.q.pages or 1) > 1 then gone = true end
   p:SetShown(not gone)
   if not p.t0 then place(self, p); p:SetAlpha(p.alpha) end
   if gone and self.pop and self.pop.owner == p then self:ClosePop() end
@@ -409,6 +475,7 @@ function Stage:Step(dt)
     if p.m and p:IsShown() then
       local o, m = p.o, p.m
       if m.k == "model" then modelStep(p, dt) end
+      if p.def and p.def.step and not p.d.missing then W.Try(p.def.step, p, dt, now) end
       if not self.edit then
         local dx, dy, s, a, move = 0, 0, 1, 1, false
         if p.t0 then
@@ -452,4 +519,4 @@ function Stage:Pop(p)
   self:DrawPop()
 end
 function Stage:ClosePop() if self.pop then self.pop:Hide(); self.pop.owner = nil end end
-function Stage:Clear() self:ClosePop(); for _, p in pairs(self.pieces) do p:Hide() end end
+function Stage:Clear() self:ClosePop(); if self.dots then self.dots:Hide() end for _, p in pairs(self.pieces) do p:Hide() end end

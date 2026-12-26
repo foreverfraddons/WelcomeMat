@@ -7,6 +7,8 @@ local W = WelcomeMat
 local T = W.Theme
 local D = { get = {} }
 W.Data = D
+local leave
+function D.Leave(fn) return leave(fn) end
 local G = D.get
 local WARN, GOOD, GOLD = T.WARN, T.GOOD, T.GOLD
 local Safe, Plain = W.Safe, W.Plain
@@ -27,7 +29,7 @@ local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) 
 -- ------------------------------------------------------------------ doing things from a piece
 -- (the interface can be hidden: what opens a window closes the screen first)
 -- (tried out in the setup: that closes too)
-local function leave(fn) return function() W.Screen.Close("used"); W.Setup.Close(); W.After(.1, fn) end end
+function leave(fn) return function() W.Screen.Close("used"); W.Setup.Close(); W.After(.1, fn) end end
 -- another addon's function: it may be missing, or fail
 local function theirs(t, name, ...)
   if type(t) == "table" and type(t[name]) == "function" then return pcall(t[name], ...) end
@@ -59,7 +61,7 @@ function D.Reply(text, w)
   if ok then w.done = true end
   return ok and true or false
 end
-local function invite(name) local f = C_PartyInfo and C_PartyInfo.InviteUnit or _G.InviteUnit; if f then pcall(f, name) end end
+function D.Invite(name) local f = C_PartyInfo and C_PartyInfo.InviteUnit or _G.InviteUnit; if f then pcall(f, name) end end
 
 -- ------------------------------------------------------------------ you
 function G.name(o)
@@ -72,12 +74,13 @@ function G.name(o)
   -- (the small tile says the same, a little smaller when it's long)
   return { v = v, vs = 46, s = s, tv = v, ts = v ~= first and 26 or nil, tw = 420, tl = "Level " .. (lvl or "?") }
 end
-local function clock(o, h, m, sec)
+local function clock(o, h, m, sec)          -- (Extra uses it too)
   local s = o.h24 and ("%02d:%02d"):format(h, m) or ("%d:%02d"):format((h + 11) % 12 + 1, m)
   if o.sec and sec then s = s .. (":%02d"):format(sec) end
   if o.ampm and not o.h24 then s = s .. (h < 12 and " am" or " pm") end
   return s
 end
+D.Clock = clock
 local function now(o)
   if o.tz == "r" then local h, m = call(GetGameTime); if h then return h, m, nil end end
   local t = date("*t")
@@ -89,7 +92,7 @@ function G.clock(o)
   return { v = v, vs = 76, thin = true, s = s, tv = v, tl = o.tz == "r" and "Realm time" or "Local time" }
 end
 function G.away(o, x)
-  if x.which == "afk" then
+  if x.which ~= "login" then
     local n = W.Lasts(W.Now() - (x.since or W.Now()))
     return { v = "Away for " .. n, vs = 30, tv = n, tl = "Away" }
   end
@@ -119,7 +122,9 @@ function G.note(o) local t = Safe(o.note or "Write your note in the setup"); ret
 
 -- ------------------------------------------------------------------ quests
 local function yards(n) return n and (n >= 1000 and ("%.1fk yd"):format(n / 1000) or ("%d yd"):format(n)) end
-local function questInfo()
+local questInfo
+function D.Quest() return questInfo() end
+function questInfo()
   local C = C_QuestLog
   if not C then return end
   local q = C_SuperTrack and call(C_SuperTrack.GetSuperTrackedQuestID)
@@ -186,7 +191,9 @@ function G.arrow(o)
 end
 
 -- ------------------------------------------------------------------ your list
-local function todo(o)
+local todo
+function D.Todo(o) return todo(o) end
+function todo(o)
   local l, c = lines(o.items or "Repair my gear\nEmpty the mailbox\nSell my junk"), W.Char()
   if type(c.todo) ~= "table" then c.todo = {} end
   local day = date("%Y%m%d")
@@ -206,7 +213,10 @@ end
 
 -- ------------------------------------------------------------------ gear, bags, gold
 local SLOT = { [1] = "Head", [3] = "Shoulders", [5] = "Chest", [6] = "Waist", [7] = "Legs", [8] = "Feet", [9] = "Wrists", [10] = "Hands", [16] = "Main hand", [17] = "Off hand", [18] = "Ranged" }
-local function openEye(text) return leave(function() local E = W.Addon("EyeKneed"); if E and E.Menu then theirs(E.Menu, "Open", E.Menu, text) end end) end
+D.Theirs = theirs
+local openEye
+function D.Eye(text) return openEye(text) end
+function openEye(text) return leave(function() local E = W.Addon("EyeKneed"); if E and E.Menu then theirs(E.Menu, "Open", E.Menu, text) end end) end
 function G.gear(o)
   local a, b, l, warn = 0, 0, {}, o.warn or 75
   for s, n in pairs(SLOT) do
@@ -307,7 +317,7 @@ end
 function G.chat(o, x)
   local l, new = {}, 0
   for _, w in ipairs(W.Log.whispers) do
-    if w.t >= (x.which == "afk" and x.since or 0) or not w.done then
+    if w.t >= (x.which ~= "login" and x.since or 0) or not w.done then
       if not w.done then new = new + 1 end
       l[#l + 1] = { (w.bn and w.show or Safe(w.show)) .. ": " .. Safe(w.text), "", dim = w.done, two = true }
     end
@@ -464,7 +474,7 @@ function G.missed(o, x)
     rows[i] = { e.a, e.b or "", c = e.c, t = clock({}, t.hour, t.min) }
     if e.k == "auc" then rows[i][1] = Safe(e.a) end
   end
-  return { title = x.which == "afk" and "While you were away" or "Since you logged in", v = #l == 0 and "Nothing yet" or plural(#l, "thing", "things"), tv = tostring(#l), tl = "Missed", rows = rows, warn = #l > 0 }
+  return { title = x.which ~= "login" and "While you were away" or "Since you logged in", v = #l == 0 and "Nothing yet" or plural(#l, "thing", "things"), tv = tostring(#l), tl = "Missed", rows = rows, warn = #l > 0 }
 end
 function G.session()
   local l = W.Char().last
@@ -484,6 +494,7 @@ function D.Get(k, o, x)
   if not W.Have(p.req) then return { missing = p.req, title = p.n, v = p.n, vs = 26, s = "Requires " .. p.req, tv = p.n, ts = 21, tl = "Requires " .. p.req, rows = {} } end
   local ok, d = pcall(G[k], o or {}, x or {})
   if not ok then W.report(d); d = { v = "?", tv = "?", tl = p.n } end
+  if x and x.hide and W.Mask then d = W.Mask(k, d) end                     -- (a screen others can see: no names, gold or mail)
   d.title = d.title or p.n
   -- (words out of other addons: only text and numbers get drawn)
   local function word(v, or_) if type(v) == "string" or type(v) == "number" then return tostring(v) end return or_ end

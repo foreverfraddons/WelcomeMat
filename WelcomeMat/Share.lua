@@ -136,15 +136,16 @@ end
 -- ------------------------------------------------------------------ screens in and out
 local function pack(q, private)
   local sc = {}
-  for k, v in pairs(q.sc) do if v ~= L.SCREEN[k] and (private or k ~= "file") then sc[k] = v end end
+  for k, v in pairs(q.sc) do if k == "shots" then if #v > 0 then sc[k] = v end elseif v ~= L.SCREEN[k] and (private or k ~= "file" and k ~= "awayT") then sc[k] = v end end
   local mods = {}
   for i, m in ipairs(q.list) do
     local o = W.Copy(m.o)
     if not private then for _, k in ipairs(L.PRIVATE) do o[k] = nil end end
     if o.hide and #o.hide == 0 then o.hide = nil end
     mods[i] = { m.k, m.x, m.y, m.at, m.d, m.s, m.z, next(o) and o or nil }
+    if m.pg or m.grp or m.lk then mods[i][8] = mods[i][8] or { ["in"] = "fade" }; mods[i][9] = { pg = m.pg, grp = m.grp, lk = m.lk } end
   end
-  local t = { from = q.preset, bars = q.bars, fade = q.fade, color = q.acc, dark = q.dark, modules = mods }
+  local t = { from = q.preset, bars = q.bars, fade = q.fade, color = q.acc, dark = q.dark, modules = mods, pages = q.pages > 1 and q.pages or nil }
   if next(sc) then t.screen = sc end
   return t
 end
@@ -155,7 +156,8 @@ local function unpackScreen(j)
   local sc = type(j.screen) == "table" and W.Copy(j.screen) or {}
   -- (from the design preview: its scene and its "game music" have no meaning here)
   if sc.src == "game" then sc.src = "zone" end
-  return L.Clean({ preset = j.from, bars = j.bars, fade = j.fade, acc = j.color, dark = j.dark, list = list, sc = sc })
+  sc.away, sc.awayT, sc.guild = nil, nil, nil          -- (somebody else's code never makes you say anything)
+  return L.Clean({ preset = j.from, bars = j.bars, fade = j.fade, acc = j.color, dark = j.dark, list = list, sc = sc, pages = j.pages })
 end
 -- what = { login, afk, mark = true }, private = your own texts too
 function S.Make(name, by, what, private)
@@ -166,6 +168,7 @@ function S.Make(name, by, what, private)
     if what.login then t.login = pack(look.login, private) end
     if what.afk then t.afk = pack(look.afk, private) end
   end
+  for _, s in ipairs(L.SCENES) do if what[s.id] then t[s.id] = pack(look[s.id], private) end end
   if what.mark then t.play, t.playOn = pack(look.play, private), look.playOn end
   return HEAD .. S.To64(enc(t))
 end
@@ -184,12 +187,17 @@ function S.Read(text)
   if got.name == "" then got.name = "A layout" end
   local any
   for _, k in ipairs({ "login", "afk", "both", "one", "play" }) do got[k] = unpackScreen(j[k]); any = any or got[k] end
+  for _, s in ipairs(L.SCENES) do got[s.id] = unpackScreen(j[s.id]); any = any or got[s.id] end
   return any and got or nil
 end
 -- where = "all", "login" or "afk"
 function S.Use(got, where)
   local look = W.Look()
-  L.Keep(got.play and where == "all" and L.ALL or { "both", "afk", "login" }, true)
+  local over = { "both", "afk", "login" }
+  if where == "all" and got.play then over[#over + 1] = "play" end
+  for _, s in ipairs(L.SCENES) do if got[s.id] and (where == "all" or where == s.id) then over[#over + 1] = s.id end end
+  if where ~= "all" and L.Scene(where) then over = { where } end
+  L.Keep(over, true)
   local function put(k, q) if q then look[k] = W.Copy(q) end end
   if where == "all" then
     if got.both then put("both", got.both); look.same = true
@@ -197,10 +205,13 @@ function S.Use(got, where)
       if look.same then look.login, look.afk = W.Copy(look.both), W.Copy(look.both) end
       put("login", got.login); put("afk", got.afk); look.same = false
     end
+    for _, s in ipairs(L.SCENES) do put(s.id, got[s.id]) end
     if got.play then put("play", got.play); look.playOn = got.playOn end
   else
-    if look.same then look.login, look.afk, look.same = W.Copy(look.both), W.Copy(look.both), false end
-    put(where, got[where] or got.both or got.one or got.login or got.afk)
+    if look.same and not L.Scene(where) then look.login, look.afk, look.same = W.Copy(look.both), W.Copy(look.both), false end
+    local any = got[where] or got.both or got.one or got.login or got.afk
+    for _, s in ipairs(L.SCENES) do any = any or got[s.id] end
+    put(where, any)
   end
   L.Mend(look)
 end

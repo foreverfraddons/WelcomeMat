@@ -21,6 +21,7 @@ local function pat(s)
   if type(s) ~= "string" then return nil end
   return "^" .. s:gsub("%%%d?%$?s", "\1"):gsub("%%%d?%$?d", "\2"):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1"):gsub("\1", "(.-)"):gsub("\2", "(%%d+)") .. "$"
 end
+G.Pat = pat
 local SOLD, EXPIRED, OUTBID, WON, ONLINE
 
 -- ------------------------------------------------------------------ whispers

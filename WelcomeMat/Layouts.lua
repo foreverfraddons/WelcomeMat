@@ -36,13 +36,17 @@ L.PIECES = {
 }
 L.ORDER = { "name", "clock", "away", "next", "todo", "gear", "mail", "bags", "gold", "guild", "chat", "raid", "auc", "cd", "lock", "rep",
   "missed", "mark", "model", "music", "session", "friends", "zone", "note", "orders", "route", "arrow" }
-function L.Full(k) local p = L.PIECES[k]; return p.rows or p.bar or p.music or p.btns and true or false end
+-- scenes of their own beside login and AFK: Scenes.lua fills it with { id, n = name, pre = its ready-made screens, ... }
+L.SCENES = {}
+function L.Scene(id) for _, s in ipairs(L.SCENES) do if s.id == id then return s end end end
+function L.Full(k) local p = L.PIECES[k]; return p.draw or p.rows or p.bar or p.music or p.btns and true or false end
 
 -- a piece's options, as they are when nothing was changed
 L.OPT = { w = 420, op = 100, rd = 0, bd = false, tc = "", fnt = "b", ["in"] = "fade", sp = .6, dl = 0, idle = "none", vis = "always", tap = "open" }
 -- a screen's
 L.SCREEN = { on = true, cam = "still", camSp = 4, camDir = "l", camAng = "back", camDist = "none", back = "y", pose = "none", ui = true,
-  src = "zone", track = 0, file = "", vol = 45, auto = true, fadeIn = 3, order = "turn", mins = 4, exit = "key", miss = "grey", wh = "l", fadeS = 25 }
+  src = "zone", track = 0, file = "", vol = 45, auto = true, fadeIn = 3, order = "turn", mins = 4, exit = "key", miss = "grey", wh = "l", fadeS = 25,
+  turn = 0, tint = "none", accBy = "own", dusk = false, hide = false, away = false, awayT = "", minf = 45, big = false, guild = false, shots = {} }
 
 L.EMOTES = { "Idle", "Wave", "Dance", "Cheer", "Flex", "Roar", "Bow", "Laugh", "Talk", "Point", "Clap", "Kneel", "Beg", "Cry", "Kiss", "Shout", "Sit", "Sleep" }
 L.ANIM = { Idle = 0, Wave = 67, Dance = 69, Cheer = 68, Flex = 82, Roar = 74, Bow = 66, Laugh = 70, Talk = 60, Point = 84, Clap = 80,
@@ -57,9 +61,11 @@ local ONE = {              -- options with a fixed choice
 local NUM = { w = { 300, 640 }, op = { 5, 100 }, dark = { 0, 100 }, rd = { 0, 28 }, sp = { .2, 2.5 }, dl = { 0, 3 }, every = { 2, 30 }, face = { -180, 180 },
   warn = { 1, 95 }, mw = { 60, 900 }, rot = { -45, 45 }, max = { 1, 12 }, dist = { 50, 200 } }
 local BOOL = { bd = 1, h24 = 1, sec = 1, ampm = 1, date = 1, all = 1, xy = 1, rest = 1, rand = 1, helm = 1, cloak = 1, weap = 1, cap = 1, mono = 1, hc = 1, hr = 1, hb = 1 }
+L.ONE, L.NUM, L.BOOL = ONE, NUM, BOOL
 local TEXT = {           -- (letters; one can take four bytes)
   note = 400, items = 600, q1 = 120, q2 = 120, cap2 = 60, rname = 40, rtime = 5, days = 7 }
 -- your own words: left out of a shared code unless you say so
+L.TEXT = TEXT
 L.PRIVATE = { "note", "items", "q1", "q2", "cap2", "rname", "rtime", "days" }
 local HEX = "^#%x%x%x%x%x%x$"
 local function num(v, a, b, d) if type(v) == "number" and v == v and v > -1e9 and v < 1e9 then return W.Clamp(v, a, b) end return d end
@@ -84,9 +90,19 @@ function L.CleanOptions(o)
   end
   return c
 end
-local SONE = { cam = { "still", "orbit", "sway", "zoom" }, camDir = { "l", "r" }, camAng = { "back", "side", "front" }, camDist = { "none", "near", "mid", "far" }, back = { "y", "n" },
-  pose = { "none", "sit", "sleep", "dance", "kneel" }, src = { "off", "zone", "mine", "file" }, order = { "one", "turn", "mix" }, exit = { "key", "move", "btn" }, miss = { "grey", "hide" }, wh = { "l", "d", "r" } }
-local SNUM = { camSp = { 1, 10 }, vol = { 0, 100 }, fadeIn = { 0, 10 }, fadeS = { 8, 120 }, mins = { 1, 20 } }
+local SONE = { tint = { "none", "glass", "text", "class", "zone" }, accBy = { "own", "class", "zone" }, cam = { "still", "orbit", "sway", "zoom", "shots" }, camDir = { "l", "r" }, camAng = { "back", "side", "front" }, camDist = { "none", "near", "mid", "far" }, back = { "y", "n" },
+  pose = { "none", "sit", "sleep", "dance", "kneel", "cheer" }, src = { "off", "zone", "mine", "file" }, order = { "one", "turn", "mix" }, exit = { "key", "move", "btn" }, miss = { "grey", "hide" }, wh = { "l", "d", "r" } }
+local SNUM = { camSp = { 1, 10 }, vol = { 0, 100 }, fadeIn = { 0, 10 }, fadeS = { 8, 120 }, mins = { 1, 20 }, turn = { 0, 120 }, minf = { 0, 300 } }
+-- the camera's shots: { angle in degrees round you, distance, what it does, seconds, cut = without a turn between }
+local function cleanShots(v)
+  local o = {}
+  for i, s in ipairs(type(v) == "table" and v or {}) do
+    if type(s) == "table" and #o < 8 then
+      o[#o + 1] = { a = math.floor(num(s.a, -180, 180, 0)), d = W.Has({ "none", "near", "mid", "far" }, s.d) and s.d or "none", m = W.Has({ "still", "l", "r", "in", "out" }, s.m) and s.m or "still", t = num(s.t, 2, 60, 8), cut = s.cut == true }
+    end
+  end
+  return o
+end
 -- a file name in one of the addon's own folders: never a path
 function L.File(s) s = type(s) == "string" and s:gsub("[^%w%s%-_%.%(%)%+&',!\128-\255]", ""):gsub("^%s+", ""):gsub("%s+$", "") or ""; return cut(s, 80) end
 function L.CleanScreen(s)
@@ -96,6 +112,8 @@ function L.CleanScreen(s)
     if type(s) == "table" and s[k] == false then v = false end
     if SONE[k] then c[k] = W.Has(SONE[k], v) and v or d
     elseif SNUM[k] then c[k] = num(v, SNUM[k][1], SNUM[k][2], d)
+    elseif k == "shots" then c[k] = cleanShots(v)
+    elseif k == "awayT" then c[k] = cut(type(v) == "string" and v:gsub("[%z\1-\31|]", "") or "", 100)
     elseif k == "track" then c[k] = math.floor(num(v, 0, 2, 0))
     elseif k == "file" then
       -- several files: one on each line
@@ -115,13 +133,15 @@ function L.Clean(q)
       seen[m.k] = true
       local d = (m.d == "tile" or m.d == "head" or m.d == "full") and m.d or "tile"
       if L.PIECES[m.k].model or L.PIECES[m.k].mark then d = "full" elseif d == "full" and not L.Full(m.k) then d = "head" end
-      list[#list + 1] = { k = m.k, x = num(m.x, -1400, 2400, 64), y = num(m.y, 0, 1040, 64), at = m.at, d = d, s = m.s == "text" and "text" or "panel", z = num(m.z, .5, 2.2, 1), o = L.CleanOptions(m.o) }
+      list[#list + 1] = { k = m.k, x = num(m.x, -1400, 2400, 64), y = num(m.y, 0, 1040, 64), at = m.at, d = d, s = m.s == "text" and "text" or "panel", z = num(m.z, .5, 2.2, 1), o = L.CleanOptions(m.o),
+        pg = type(m.pg) == "number" and m.pg ~= 1 and math.floor(num(m.pg, 0, 5, 1)) or nil, grp = type(m.grp) == "number" and math.floor(num(m.grp, 1, 9, 1)) or nil, lk = m.lk == true or nil }
+      if list[#list].pg == 1 then list[#list].pg = nil end
     end
   end
   return { preset = L.PRESETS[q.preset or ""] and q.preset or "empty", bars = q.bars == true, fade = q.fade == true, acc = type(q.acc) == "string" and q.acc:find(HEX) and q.acc or "#5aa9ff",
-    dark = num(q.dark, 0, 1, .78), list = list, sc = L.CleanScreen(q.sc) }
+    dark = num(q.dark, 0, 1, .78), list = list, sc = L.CleanScreen(q.sc), pages = math.floor(num(q.pages, 1, 5, 1)) }
 end
-function L.Unpack(a) return { k = a[1], x = a[2], y = a[3], at = a[4], d = a[5], s = a[6], z = a[7], o = a[8] } end
+function L.Unpack(a) return { k = a[1], x = a[2], y = a[3], at = a[4], d = a[5], s = a[6], z = a[7], o = a[8], pg = type(a[9]) == "table" and a[9].pg or nil, grp = type(a[9]) == "table" and a[9].grp or nil, lk = type(a[9]) == "table" and a[9].lk or nil } end
 
 -- ------------------------------------------------------------------ ready-made screens
 -- { name, cinema bars, fades, { { piece, x, y, corner, show, look, size, options } ... }, screen options }
@@ -163,15 +183,28 @@ function L.Make(id)
   local p = L.PRESETS[id]
   local list = {}
   for i, a in ipairs(p[4]) do list[i] = L.Unpack(W.Copy(a)) end
-  return L.Clean({ preset = id, bars = p[2], fade = p[3], list = list, sc = p[5] })
+  return L.Clean({ preset = id, bars = p[2], fade = p[3], list = list, sc = p[5], acc = p[6] })
 end
 
 -- ------------------------------------------------------------------ yours
+-- when another screen can take over, the first that fits
+L.RULES = { { "inst", "In a dungeon or a raid" }, { "group", "In a group" }, { "day", "The first login of the day", "login" }, { "late", "After 22:00" }, { "rest", "In a city or an inn" } }
+function L.Rule(id) for _, r in ipairs(L.RULES) do if r[1] == id then return r end end end
 -- look = { login, afk, both, play = screens; same; playOn; mark = file name }
 function L.Mend(look)
   look.login = L.Clean(look.login) or L.Make("login7")
   look.afk = L.Clean(look.afk) or L.Make("afk7")
   look.both = L.Clean(look.both) or W.Copy(look.login)
+  for _, s in ipairs(L.SCENES) do look[s.id] = L.Clean(look[s.id]) or L.Make(s.pre[1]) end
+  -- which saved screen is used when: rules.login = { { r = "rest", id = the saved one's number, off } ... }, the first that fits
+  local rules = type(look.rules) == "table" and look.rules or {}
+  look.rules = {}
+  for _, w in ipairs({ "login", "afk" }) do
+    look.rules[w] = {}
+    for _, r in ipairs(type(rules[w]) == "table" and rules[w] or {}) do
+      if type(r) == "table" and type(r.id) == "number" and L.Rule(r.r) and #look.rules[w] < 12 then table.insert(look.rules[w], { r = r.r, id = r.id, off = r.off == true or nil }) end
+    end
+  end
   local p = L.Clean(look.play)
   local keep = p and p.list[1] and p.list[1].k == "mark" and p.list[1]
   look.play = L.Clean({ list = { keep or { k = "mark", x = 40, y = 40, at = "br", d = "full", s = "text", z = 1, o = { op = 60 } } } })
@@ -190,8 +223,54 @@ function W.OwnLook(on)
   local c = W.Char()
   if on and type(c.look) ~= "table" then c.look = W.Copy(W.Look()) elseif not on then c.look = nil end
 end
-function L.Slot(which, same) if which ~= "play" and same then return "both" end return which end
-function W.ScreenOf(which) local look = W.Look(); return look[L.Slot(which, look.same)] end
+-- ------------------------------------------------------------------ colours that follow your class or the zone, one style for all pieces
+local ZONE = {           -- (by the game's map number)
+  [1411] = "#ff9a5c", [1412] = "#9fd66b", [1413] = "#ffb964", [1416] = "#a9c6d8", [1417] = "#e0c070", [1418] = "#d99a5c", [1419] = "#ff7a5a", [1420] = "#a9b98a", [1421] = "#8fa8c8", [1422] = "#c9a24a", [1423] = "#c98a5a",
+  [1424] = "#8fc27a", [1425] = "#7fc4a0", [1426] = "#a8d4f0", [1427] = "#ff8a4a", [1428] = "#ff7a4a", [1429] = "#a4d86a", [1430] = "#a08ac8", [1431] = "#8a96c8", [1432] = "#8cc8d8", [1433] = "#ff9a6a", [1434] = "#6ccf7a", [1435] = "#8fb06a",
+  [1436] = "#ffcf6a", [1437] = "#8fc8a0", [1438] = "#b48aff", [1439] = "#7fa8d8", [1440] = "#a07ad8", [1441] = "#ffa060", [1442] = "#c8a070", [1443] = "#c8b48a", [1444] = "#7fd08a", [1445] = "#8fae7a", [1446] = "#ffd37a", [1447] = "#7ab8d8",
+  [1448] = "#9ac24a", [1449] = "#ffb04a", [1450] = "#7fc8b0", [1451] = "#ffc070", [1452] = "#b8e0ff", [1453] = "#8fb8ff", [1454] = "#ff7a5a", [1455] = "#ffb060", [1456] = "#e0b070", [1457] = "#a890ff", [1458] = "#a0d07a" }
+-- (a dark colour, like the shaman's blue, made light enough to read on a dark panel)
+function L.Light(h)
+  local r, g, b = tonumber(h:sub(2, 3), 16), tonumber(h:sub(4, 5), 16), tonumber(h:sub(6, 7), 16)
+  local l = (.3 * r + .59 * g + .11 * b) / 255
+  if l >= .55 then return h end
+  local k = (.55 - l) / (1 - l)
+  local function f(v) return math.floor(v + (255 - v) * k + .5) end
+  return ("#%02x%02x%02x"):format(f(r), f(g), f(b))
+end
+local function classHex()
+  local ok, _, file = pcall(UnitClass, "player")
+  local c = ok and RAID_CLASS_COLORS and RAID_CLASS_COLORS[W.Plain(file) or ""]
+  return c and c.r and ("#%02x%02x%02x"):format(math.floor(c.r * 255 + .5), math.floor(c.g * 255 + .5), math.floor(c.b * 255 + .5)) or "#5aa9ff"
+end
+local function zoneHex()
+  local ok, m = pcall(C_Map and C_Map.GetBestMapForUnit or error, "player")
+  return ok and ZONE[W.Plain(m) or 0] or "#5ad1c4"
+end
+local function rgb(h) return tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255 end
+function L.Accent(q)
+  local by = q.sc and q.sc.accBy
+  return by == "class" and L.Light(classHex()) or by == "zone" and zoneHex() or q.acc
+end
+-- the panels of a screen: colour, how dark, corners, outline
+function L.Panel(q)
+  local t, dark = q.sc.tint, q.dark
+  if q.sc.dusk and W.Facts and W.Facts.Night() then dark = math.min(1, dark + .14) end
+  if t == "glass" then return .5, .6, .75, dark * .42, 16, true end
+  if t == "class" or t == "zone" then local r, g, b = rgb(t == "class" and classHex() or zoneHex()); return r * .24, g * .24, b * .24, dark, t == "class" and 8 or 0, t == "class" end
+  return .031, .047, .067, dark, 0, false
+end
+
+function L.Slot(which, same) if same and (which == "login" or which == "afk") then return "both" end return which end
+function L.SavedBy(id) for _, e in ipairs(W.db.saved) do if e.id == id then return e end end end
+-- "s12" = the saved screen number 12
+function W.ScreenOf(which)
+  local id = which:match("^s(%d+)$")
+  if id then local e = L.SavedBy(tonumber(id)); return e and e.q end
+  id = which:match("^p_(%w+)$")                                -- "p_afk1" = that ready-made one
+  if id then return L.PRESETS[id] and L.Make(id) end
+  local look = W.Look(); return look[L.Slot(which, look.same)]
+end
 
 -- ------------------------------------------------------------------ saved screens
 -- User 2026-12-26: "There need to be a way to prevent losing my current setup, I accidentally pressed one of the presets and lost my
@@ -234,7 +313,7 @@ function L.Save(slot, name)
     return e
   end
   if name and L.SavedCount() >= L.SAVED then return nil end
-  if e then table.remove(l, W.Has(l, e)) else e = { q = W.Copy(look[slot]) } end
+  if e then table.remove(l, W.Has(l, e)) else W.db.sid = (W.db.sid or 0) + 1; e = { q = W.Copy(look[slot]), id = W.db.sid } end
   e.which, e.at, e.name, e.auto = slot, W.Now(), name, not name
   if slot == "play" then e.mark, e.playOn = look.mark, look.playOn end
   table.insert(l, 1, e)
@@ -250,15 +329,18 @@ function L.Keep(slots, all)
   return any
 end
 L.ALL = { "play", "both", "afk", "login" }
-function L.SavedName(e) return e.name and W.Safe(e.name) or (L.SLOTS[e.which] .. ", " .. date("%d %b %H:%M", e.at)) end
+function L.SavedName(e) return e.name and W.Safe(e.name) or ((L.SLOTS[e.which] or "Screen") .. ", " .. date("%d %b %H:%M", e.at)) end
 W:On("WM_DB", function()
   local ok = {}
   for _, e in ipairs(W.db.saved) do
     local q = type(e) == "table" and L.SLOTS[e.which or ""] and L.Clean(e.q)
     if q then
       ok[#ok + 1] = { q = q, which = e.which, at = tonumber(e.at) or 0, name = type(e.name) == "string" and e.name or nil, auto = type(e.name) ~= "string",
-        mark = e.which == "play" and L.File(e.mark or "sample.tga") or nil, playOn = e.which == "play" and e.playOn == true or nil }
+        mark = e.which == "play" and L.File(e.mark or "sample.tga") or nil, playOn = e.which == "play" and e.playOn == true or nil, id = type(e.id) == "number" and e.id or nil }
     end
   end
   W.db.saved = ok
+  W.db.sid = type(W.db.sid) == "number" and W.db.sid or 0
+  for _, e in ipairs(ok) do if e.id then W.db.sid = math.max(W.db.sid, e.id) end end
+  for _, e in ipairs(ok) do if not e.id then W.db.sid = W.db.sid + 1; e.id = W.db.sid end end
 end)

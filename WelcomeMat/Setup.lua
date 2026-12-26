@@ -11,8 +11,9 @@ local grab, pull, ghost
 
 local function look() return W.Look() end
 local function q() return W.ScreenOf(U.which) end
-function U.Accent() return W.db and q().acc or "#5aa9ff" end
-local function ctx() return { which = U.which, since = U.which == "afk" and W.Now() - 720 or (W.Char().cur or {}).start, edit = true } end
+function U.Accent() return W.db and L.Accent(q()) or "#5aa9ff" end
+local function ctx() return { which = U.which, since = U.which ~= "login" and W.Now() - 720 or (W.Char().cur or {}).start, edit = true, hide = q().sc.hide } end
+local function many() local n = 0; for _ in pairs(U.multi or {}) do n = n + 1 end return n > 1 end        -- (several picked at once: Tools.lua)
 local function sel() for _, m in ipairs(q().list) do if m.k == U.sel then return m end end end
 function U.Busy() return grab ~= nil or pull ~= nil end
 
@@ -53,6 +54,7 @@ local function option(m, k, panelToo) return setting(function(v) m.o[k] = v end,
 -- ------------------------------------------------------------------ the frame around the piece you picked, dragging
 function U.Frame()
   if not U.on then return end
+  if W.Tools then W.Tools.Frames() end
   local s = root.sel
   if not s then
     s = CreateFrame("Frame", nil, root); root.sel = s
@@ -60,7 +62,7 @@ function U.Frame()
     s.t = T.Text(s.tag, 16, "b", true); s.t:SetPoint("LEFT", 8, 0); s.t:SetJustifyV("MIDDLE")
   end
   local p = U.sel and stage.pieces[U.sel]
-  if not (p and p:IsShown()) then s:Hide() return end
+  if not (p and p:IsShown()) or many() then if s then s:Hide() end return end
   local r, g, b = T.Hex(U.Accent())
   s:SetFrameLevel(200)
   s:ClearAllPoints(); s:SetPoint("TOPLEFT", p, "TOPLEFT", -5, 5); s:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 5, -5)
@@ -82,7 +84,7 @@ local function drag()
   if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then stage.onDrop() return end
   local x, y = cursor()
   local dx, dy = x - grab.x, y - grab.y
-  if not grab.moved and math.abs(dx) + math.abs(dy) < 4 then return end
+  if grab.lk or not grab.moved and math.abs(dx) + math.abs(dy) < 4 then return end
   if not grab.moved then grab.moved = true; U.snapAt = nil; U.Snap() end
   local m = grab.p.m
   local sn = function(v) return IsShiftKeyDown and IsShiftKeyDown() and math.floor(v + .5) or math.floor(v / 8 + .5) * 8 end
@@ -90,6 +92,7 @@ local function drag()
   m.y = sn(grab.my + (m.at:sub(1, 1) == "b" and dy or -dy))
   limit(m)
   stage:One(grab.p, m)
+  if W.Tools then W.Tools.Dragged(grab, stage, IsShiftKeyDown and IsShiftKeyDown()) end
 end
 -- the panel goes to the other side when it lies over the piece you picked in it
 local function clear(k)
@@ -100,6 +103,7 @@ local function clear(k)
   if U.side == "r" and r > w - WIDTH and l > WIDTH then U.side = "l" elseif U.side == "l" and l < WIDTH and r < w - WIDTH then U.side = "r" end
 end
 function U.Pick(k, tab)
+  if W.Tools then W.Tools.Picked(k) end
   U.sel = k
   if not grab then clear(k) end
   if k and tab ~= false then U.tab = "piece" end
@@ -118,6 +122,9 @@ local function fresh(k)            -- a new piece at the end of the list
   local n = #l
   local def = L.PIECES[k]
   l[n + 1] = L.Clean({ list = { { k = k, x = (n % 3 - 1) * 240, y = 330 + n % 4 * 60, at = "tc", d = (def.model or def.mark) and "full" or "tile", s = "panel", z = 1 } } }).list[1]
+  if def.own then l[n + 1].d = "full"; if k ~= "photo" then l[n + 1].s, l[n + 1].y, l[n + 1].x = "text", 160, 0 end elseif k == "big" or k == "dest" or k == "where" then l[n + 1].d, l[n + 1].s = "head", "text" elseif def.draw or def.only or U.which ~= "login" and U.which ~= "afk" then l[n + 1].d = "full" end
+  if def.own and k == "lvnum" then table.insert(l, 1, table.remove(l)); n = 0 end       -- (its rays lie behind the rest)
+  if stage and (q().pages or 1) > 1 and stage.page > 1 then l[n + 1].pg = stage.page end
   if def.model or def.mark then l[n + 1].s = "text"; l[n + 1].y = 200 end
   return l[n + 1]
 end
@@ -162,6 +169,8 @@ local function pulling()
     T.Paint(ghost, r, g, b, .95, 8)
   end
   local over = overPanel()
+  local old; for _, e in ipairs(q().list) do if e.k == pull.k then old = e end end
+  if not over and not grab and old and old.lk then noPull(); U.Pick(old.k) return end
   if not over and not grab then
     U.snapAt = nil; U.Snap()
     local m
@@ -179,19 +188,31 @@ local function pulling()
   if over then ghost:ClearAllPoints(); ghost:SetPoint("CENTER", root, "BOTTOMLEFT", x, y) end
 end
 local function onGrab(p)
+  if IsShiftKeyDown and IsShiftKeyDown() and W.Tools and U.which ~= "play" then      -- (let go without moving: one more is picked; moved: placed freely)
+    T.Blur()
+    local x, y = cursor()
+    settle(p); grab = { p = p, x = x, y = y, mx = p.m.x, my = p.m.y, add = true, moved = p.m.lk and false or nil, lk = p.m.lk }
+    W.Tools.Grabbed(grab, stage)
+    return
+  end
+  if p.m.lk then T.Blur(); if U.sel ~= p.m.k or U.tab ~= "piece" then U.Pick(p.m.k) end return end          -- (locked: picked, not moved)
   settle(p)
   T.Blur()
   local x, y = cursor()
   grab = { p = p, x = x, y = y, mx = p.m.x, my = p.m.y }
-  if U.sel ~= p.m.k or U.tab ~= "piece" then U.Pick(p.m.k) end
+  if not (U.multi and U.multi[p.m.k]) and (U.sel ~= p.m.k or U.tab ~= "piece" or U.multi) then U.Pick(p.m.k) end
+  if W.Tools then W.Tools.Grabbed(grab, stage) end
 end
 local function onDrop()
   local g = grab
+  if W.Tools then W.Tools.NoLines() end
   if g and g.pull and overPanel() then stopPull() return end
   grab = nil
   noPull()
+  if g and g.add and not g.moved then W.Tools.Add(g.p.m.k) return end
   if g and g.moved then
     settle(g.p)
+    for _, e in ipairs(g.many or {}) do settle(e.p) end
     U.code = nil; U.Frame(); draw() end
 end
 -- user 2026-12-25: "Can't place things behind the menu, make a hot key to press and hold to hide the menu, when you let go of the key
@@ -208,12 +229,14 @@ function U.Peek(on)
 end
 -- keys: arrows move the picked piece one step, Delete takes it off, Escape closes. -> true = used here
 function U.Key(key)
+  if U.keyFor then W.Tools.SetKey(key) return true end
   if key == U.HIDEKEY then if not U.wait then U.Peek(true) end return true end
   if key == "ESCAPE" then if pull then stopPull() elseif U.asking then U.Ask(nil) else U.Close() end return true end
   if grab or pull or U.asking then return true end
+  if many() and W.Tools.Key(key) then return true end
   local m = sel()
   local d = ({ LEFT = { -1, 0 }, RIGHT = { 1, 0 }, UP = { 0, -1 }, DOWN = { 0, 1 } })[key]
-  if m and d then
+  if m and d and not m.lk then
     U.Snap()
     local n = IsShiftKeyDown and IsShiftKeyDown() and 8 or 1
     m.x = m.x + d[1] * n * (m.at:sub(2) == "r" and -1 or 1)
@@ -349,11 +372,13 @@ local px = function(v) return ("%d"):format(v) end
 function TAB.pieces(P)
   P:Head("Start from a ready-made one")
   local l = {}
-  for _, id in ipairs(L.PRESET_ORDER) do
+  local scene = L.Scene(U.which)
+  for _, id in ipairs(scene and scene.pre or L.PRESET_ORDER) do
     l[#l + 1] = { L.PRESETS[id][1], function()
       replace(function(old)
         local new = L.Make(id)
         new.acc, new.dark, new.sc.on, new.sc.wh = old.acc, old.dark, old.sc.on, old.sc.wh
+        for _, k in ipairs({ "minf", "big", "guild", "away", "awayT", "tint", "accBy", "dusk", "hide" }) do new.sc[k] = old.sc[k] end
         return new
       end, L.PRESETS[id][1])
     end, { on = q().preset == id, size = 16 } }
@@ -364,10 +389,20 @@ function TAB.pieces(P)
   P:Note("Drag one onto the screen, or press it to add it. Move pieces by dragging them, or point at one and press its X to take it off; hold Shift to place them freely, and Space to see behind this menu.")
   local have = {}
   for _, m in ipairs(q().list) do have[m.k] = true end
+  if scene then
+    l = {}
+    for _, k in ipairs(L.ORDER) do
+      local def = L.PIECES[k]
+      if def.only == scene.id and W.Have(def.req) then l[#l + 1] = { def.n, function() if have[k] then U.Pick(k) else U.Add(k) end end, { icon = def.ic, on = have[k], size = 16, drag = function(b) U.Pull(b, k) end } } end
+    end
+    P:Label(({ flight = "Only for flights", level = "Only for a new level", night = "Only for logging out", brk = "Only for a break", photo = "Only for a group photo" })[scene.id], 16, T.DIM); P:Gap(26)
+    P:Buttons(l, 2, 36)
+    P:Label("And every other piece", 16, T.DIM); P:Gap(26)
+  end
   l = {}
   for _, k in ipairs(L.ORDER) do
     local def = L.PIECES[k]
-    local ok = W.Have(def.req)
+    local ok = W.Have(def.req) and not def.only
     if ok then
       l[#l + 1] = { def.n, function() if have[k] then U.Pick(k) else U.Add(k) end end, { icon = def.ic, on = have[k], size = 16, drag = function(b) U.Pull(b, k) end } }
     end
@@ -376,7 +411,7 @@ function TAB.pieces(P)
   l = {}
   for _, k in ipairs(L.ORDER) do
     local def = L.PIECES[k]
-    if not W.Have(def.req) then l[#l + 1] = { def.n .. " (requires " .. def.req .. ")", nil, { icon = def.ic, off = true, size = 16 } } end
+    if not W.Have(def.req) and (not def.only or def.only == U.which) then l[#l + 1] = { def.n .. " (requires " .. def.req .. ")", nil, { icon = def.ic, off = true, size = 16 } } end
   end
   if #l > 0 then P:Buttons(l, 1, 36) end
 end
@@ -472,25 +507,27 @@ function TAB.piece(P)
     m = q().list[1]
     P:Head("Watermark while you play")
     P:Check("Show my watermark while I play", look().playOn, setting(function(v) look().playOn = v end))
+  elseif many() then W.Tools.Many(P) return
   elseif not m then P:Head("No piece picked"); P:Note("Press one on the screen, or add one under Pieces.") return end
   local def = L.PIECES[m.k]
   if U.which ~= "play" then
     P:Head(def.n)
     P:Buttons({ { "Take it off", function() U.Remove(m.k) end }, { "Copy to " .. (U.which == "login" and "AFK" or "login"), function()
       U.snapAt = nil; U.Snap()
-      local to = look()[U.which == "login" and "afk" or "login"]
+      local to = look()[U.which == "login" and "afk" or L.Slot("login", look().same)]
       for i, x in ipairs(to.list) do if x.k == m.k then table.remove(to.list, i) break end end
       to.list[#to.list + 1] = W.Copy(m)
       U.said = "Copied"
       changed()
-    end, { off = look().same } } }, 2, 36)
+    end, { off = look().same and not L.Scene(U.which) or def.only ~= nil } } }, 2, 36)
     if U.said then P:Note(U.said .. ".", T.GOOD); U.said = nil end
   end
   if not W.Have(def.req) then P:Note("Requires " .. def.req .. ". It shows greyed out until you have it.", T.WARN) end
+  if U.which ~= "play" and W.Tools then W.Tools.Piece(P, m) end
   if not (def.model or def.mark) then
     local l = { { "tile", "Small tile" }, { "head", "Headline" } }
     if L.Full(m.k) then l[3] = { "full", "In full" } end
-    P:Choice("Shows as", l, m.d, setting(function(v) m.d = v end))
+    if not def.own then P:Choice("Shows as", l, m.d, setting(function(v) m.d = v end)) end
     P:Choice("Look", { { "panel", "Panel" }, { "text", "Just text" } }, m.s, setting(function(v) m.s = v end))
   end
   if OWN[m.k] then P:Head(def.mark and "Your picture" or def.model and "What it does" or "What it says"); OWN[m.k](P, m)
@@ -508,7 +545,7 @@ function TAB.piece(P)
   P:Head("Look")
   P:Slider("Visible", 5, 100, 5, m.o.op or 100, option(m, "op", false), pct)
   if not (def.model or def.mark) then
-    if m.d == "full" then P:Slider("Width", 300, 640, 10, m.o.w or 420, option(m, "w", false), px) end
+    if m.d == "full" and not def.own then P:Slider("Width", 300, 640, 10, m.o.w or 420, option(m, "w", false), px) end
     if m.s == "panel" then
       P:Slider("Darkness of the panel", 0, 100, 5, m.o.dark or math.floor(q().dark * 100 + .5), option(m, "dark", false), pct)
       P:Choice("Corners", { { 0, "Square" }, { 8, "Soft" }, { 16, "Round" }, { 28, "Very round" } }, m.o.rd or 0, option(m, "rd"))
@@ -516,7 +553,7 @@ function TAB.piece(P)
     end
     C(P, m, "fnt", "Letters", { { "b", "Narrow" }, { "m", "Wide" }, { "g", "The game's" } }, "b")
     P:Colours("Colour of the main line", m.o.tc or "", option(m, "tc"), true)
-    if m.d ~= "tile" then
+    if m.d ~= "tile" and not (def.own and m.k ~= "count" and m.k ~= "lineup") then
       P:Label("Leave out", 16, T.DIM); P:Gap(26)
       local parts, l = { { "title", "Title", def.title }, { "value", "Main line", true }, { "sub", "Second line", def.sub or stage.pieces[m.k] and stage.pieces[m.k].d and stage.pieces[m.k].d.s }, { "rows", "The lines", def.rows and m.d == "full" }, { "bar", "Bar", def.bar and m.d == "full" }, { "btns", "Buttons", def.btns and m.d == "full" }, { "ctl", "Music buttons", def.music and m.d == "full" } }, {}
       for _, a in ipairs(parts) do
@@ -548,20 +585,26 @@ function TAB.screen(P)
   local s = q()
   local sc = s.sc
   local function o(k, p2) return setting(function(v) sc[k] = v end, p2) end
+  local scene = L.Scene(U.which)
+  if scene then W.Tools.Scene(P, s, o, scene) else
   P:Head(look().same and "Both screens" or U.which == "afk" and "AFK screen" or "Login screen")
   P:Check(look().same and "Open them by themselves" or U.which == "afk" and "Open when I'm away (AFK)" or "Open when I log in", sc.on, o("on"))
   if U.which == "login" then P:Choice("At login, open it", { { "l", "Every time" }, { "d", "Once a day" }, { "r", "Also on /reload" } }, sc.wh, o("wh")) end
+  end
   P:Choice("Closes when I", { { "key", "Press any key" }, { "move", "Move" }, { "btn", "Press its X" } }, sc.exit, o("exit"))
   P:Note("Escape always closes it. So does a fight, an invite, a ready check, a trade, a summon or a duel.")
   P:Check("Fades away by itself", s.fade, setting(function(v) s.fade = v end))
   if s.fade then P:Slider("After", 8, 120, 1, sc.fadeS, o("fadeS", false), function(v) return v .. " s" end) end
+  if W.Tools then W.Tools.Pages(P, s, o) end
   P:Head("Look")
+  if W.Tools then W.Tools.Styles(P, s, o) end
   P:Check("Hide the game's interface behind it", sc.ui, o("ui"))
   P:Check("Black bars, like in the cinema", s.bars, setting(function(v) s.bars = v end))
-  P:Colours("Accent colour", s.acc, setting(function(v) s.acc = v end))
-  P:Edit("Or your own, like #5aa9ff", s.acc, function(v) if v:find("^#%x%x%x%x%x%x$") then U.Snap(); s.acc = v; changed(false) end end, 7)
+  if sc.accBy == "own" then P:Colours("Accent colour", s.acc, setting(function(v) s.acc = v end))
+  P:Edit("Or your own, like #5aa9ff", s.acc, function(v) if v:find("^#%x%x%x%x%x%x$") then U.Snap(); s.acc = v; changed(false) end end, 7) end
   P:Slider("Darkness of the panels", 0, 100, 5, math.floor(s.dark * 100 + .5), setting(function(v) s.dark = v / 100 end, false), pct)
   P:Choice("What requires an addon I don't have", { { "grey", "Greyed out" }, { "hide", "Left out" } }, sc.miss, o("miss"))
+  if W.Tools and not scene then W.Tools.Rules(P) end
   P:Head("Characters")
   P:Check("This character has its own screens", type(W.Char().look) == "table", function(v) if not v then L.Keep(L.ALL, true) end W.OwnLook(v); hist = {}; U.sel = nil; changed() end)
   P:Note(type(W.Char().look) == "table" and "Only " .. select(2, W.MyName()) .. " uses these. Turn it off to go back to the shared ones; these are then kept under Saved." or "All your characters share these screens.")
@@ -572,14 +615,16 @@ function TAB.live(P)
   local sc = s.sc
   local function o(k, p2) return setting(function(v) sc[k] = v end, p2) end
   P:Head("Camera")
-  P:Choice(nil, { { "still", "Still" }, { "orbit", "Goes round" }, { "sway", "Sways" }, { "zoom", "In and out" } }, sc.cam, o("cam"))
+  P:Choice(nil, { { "still", "Still" }, { "orbit", "Goes round" }, { "sway", "Sways" }, { "zoom", "In and out" }, { "shots", "My shots" } }, sc.cam, o("cam"), 3)
+  if sc.cam == "shots" then if W.Tools then W.Tools.Shots(P, sc) end else
   if sc.cam ~= "still" then P:Slider("Speed", 1, 10, 1, sc.camSp, o("camSp", false), px) end
   if sc.cam == "orbit" or sc.cam == "sway" then P:Choice("Direction", { { "l", "To the left" }, { "r", "To the right" } }, sc.camDir, o("camDir")) end
   P:Choice("Starts from", { { "back", "Where it is" }, { "side", "Turned aside" }, { "front", "In front of me" } }, sc.camAng, o("camAng"))
   P:Choice("Distance", { { "none", "As it is" }, { "near", "Near" }, { "mid", "Middle" }, { "far", "Far" } }, sc.camDist, o("camDist"))
+  end
   P:Note("It goes back to where it was when the screen closes, or as soon as you walk. Press Play above to see it move.")
   P:Head("My character")
-  P:Choice("In the world, it does this", { { "none", "Nothing" }, { "sit", "Sits" }, { "sleep", "Sleeps" }, { "dance", "Dances" }, { "kneel", "Kneels" } }, sc.pose, o("pose"), 5)
+  P:Choice("In the world, it does this", { { "none", "Nothing" }, { "sit", "Sits" }, { "sleep", "Sleeps" }, { "dance", "Dances" }, { "kneel", "Kneels" }, { "cheer", "Cheers" } }, sc.pose, o("pose"), 3)
   P:Head("Music")
   P:Choice(nil, { { "zone", "The zone's" }, { "mine", "Built in" }, { "file", "My own" }, { "off", "Silence" } }, sc.src, o("src"))
   if sc.src == "mine" then
@@ -608,8 +653,9 @@ function TAB.share(P)
   local function c(k, text) P:Check(text, s[k], function(v) s[k] = v; U.code = nil; draw() end) end
   if look().same then c("login", "My screens (login and AFK are the same)") else c("login", "Login screen"); c("afk", "AFK screen") end
   c("mark", "Watermark while playing")
+  for _, sn in ipairs(L.SCENES) do c(sn.id, sn.slot) end
   c("private", "My own texts too (note, list, answers, raid, song names)")
-  P:Buttons({ { "Make the code", function() U.code = W.Share.Make(W.db.shareName, s.by or select(2, W.MyName()), s, s.private); draw(); U.codeBox:SetFocus(); U.codeBox:HighlightText() end, { main = true, off = not (s.login or s.afk and not look().same or s.mark) } } })
+  P:Buttons({ { "Make the code", function() U.code = W.Share.Make(W.db.shareName, s.by or select(2, W.MyName()), s, s.private); draw(); U.codeBox:SetFocus(); U.codeBox:HighlightText() end, { main = true, off = not (s.login or s.afk and not look().same or s.mark or s.flight or s.level or s.night or s.brk or s.photo) } } })
   if U.code then
     U.codeBox = P:Edit("Press Ctrl+C to copy it", U.code, function() U.codeBox:SetText(U.code or ""); U.codeBox:HighlightText(); if IsKeyDown and IsKeyDown(U.HIDEKEY) then T.Blur(); U.Peek(true); U.held = true end end, 0, 3, true)
     P:Note("Pictures and songs aren't in the code: friends put those in their own folders.")
@@ -623,10 +669,12 @@ function TAB.share(P)
     if g.login then has[#has + 1] = "a login screen" end
     if g.afk then has[#has + 1] = "an AFK screen" end
     if g.play then has[#has + 1] = "a watermark" end
+    local extra
+    for _, sn in ipairs(L.SCENES) do if g[sn.id] then has[#has + 1] = "a " .. sn.slot:lower(); extra = true end end
     P:Note(g.name .. (g.by ~= "" and " by " .. g.by or "") .. ". Has " .. table.concat(has, ", ") .. ".", T.TEXT)
     local function use(w, msg) return function() U.snapAt = nil; U.Snap(); W.Share.Use(g, w); U.sel, U.usedMsg = nil, msg; if w ~= "all" then U.which = w elseif U.which == "play" then U.which = "login" end changed() end end
     local only = g.both or g.one or g.login or g.afk
-    local all = g.both or g.login or g.afk or g.play
+    local all = g.both or g.login or g.afk or g.play or extra
     P:Buttons({ { "Use all", use("all", "It's in use now"), { main = true, off = not all } }, { "Only for login", use("login", "Used for login"), { off = not only } }, { "Only for AFK", use("afk", "Used for AFK"), { off = not only } } })
     if U.usedMsg then P:Note(U.usedMsg .. ". Undo brings yours back, and it's kept under Saved.", T.GOOD) end
   end
@@ -709,40 +757,46 @@ draw = function(toTop)
   U.undoBtn = top.pool.bt[2]
   top:KeyHint("SPACE", "Hold it to hide this menu", "Place pieces behind it. Let go and the menu is back.")
   local which = {}
-  for _, w in ipairs({ { "login", "Login" }, { "afk", "AFK" }, { "play", "While playing" } }) do
-    which[#which + 1] = { w[2], function() U.which, U.kept = w[1], nil; U.sel = w[1] == "play" and "mark" or nil; U.tab = w[1] == "play" and "piece" or U.tab == "piece" and "pieces" or U.tab; U.Draw(true) end, { on = U.which == w[1] } }
+  local slots = { { "login", "Login" }, { "afk", "AFK" } }
+  for _, s in ipairs(L.SCENES) do slots[#slots + 1] = { s.id, s.n } end
+  slots[#slots + 1] = { "play", #L.SCENES > 0 and "Playing" or "While playing" }
+  for _, w in ipairs(slots) do
+    which[#which + 1] = { w[2], function() U.which, U.kept, U.multi, U.keyFor = w[1], nil, nil, nil; stage.page = 1; W.Scene.Try(nil); U.sel = w[1] == "play" and "mark" or nil; U.tab = w[1] == "play" and "piece" or U.tab == "piece" and "pieces" or U.tab; U.Draw(true) end, { on = U.which == w[1] } }
   end
-  top:Buttons(which, 3, 36)
+  top:Buttons(which, #L.SCENES > 0 and 4 or 3, 34)
   if U.which ~= "play" then
-    top:Check("One screen for both login and AFK", look().same, function(v)
+    if not L.Scene(U.which) then top:Check("One screen for both login and AFK", look().same, function(v)
       U.snapAt = nil; U.Snap()
       if v then L.Keep({ "both" }, true); look().both = W.Copy(look()[U.which]) end
       look().same = v; U.sel = nil; if U.tab == "piece" then U.tab = "pieces" end
       changed()
-    end)
+    end) end
     local l = {}
     for _, t in ipairs(TABS) do l[#l + 1] = { t[2], function() U.tab = t[1]; draw(true) end, { on = U.tab == t[1], size = 16 } } end
     top:Buttons(l, #TABS, 36)
   end
-  top:End()
+  local high = top:End() + 28
+  panel.head:SetHeight(high); scroll:ClearAllPoints(); scroll:SetPoint("TOPLEFT", 22, -high); scroll:SetPoint("BOTTOMRIGHT", -22, 16)
   list:Begin()
   if U.which == "play" then TAB.piece(list) else (TAB[U.tab] or TAB.pieces)(list) end
   body:SetHeight(list:End() + 30)
+  if W.Tools then W.Tools.Strip() end
   U.Scroll(toTop and 0 or nil)
 end
 function U.Draw(toTop)
   if not U.on then return end
   stage.onGrab, stage.onDrop = onGrab, onDrop
+  stage.onTurn = function() local p = U.sel and stage.pieces[U.sel]; if U.which ~= "play" and not (p and p:IsShown()) then U.sel, U.multi = nil, nil; if U.tab == "piece" then U.tab = "pieces" end end U.Frame(); draw() end
   shown(); draw(toTop)
 end
 function U.Play()
   if U.which == "play" then U.Draw() return end
-  W.Screen.Open(U.which, "preview", U.which == "afk" and W.Now() - 720 or nil)
+  W.Screen.Open(U.which, "preview", U.which ~= "login" and W.Now() - 720 or nil)
 end
 -- stepping aside for a preview, and back
 function U.Away(on)
   if not U.on then return end
-  if on then stopPull(); U.Ask(nil); grab = nil; U.peek = false; if kill then kill:Hide() end panel:Hide(); if root.sel then root.sel:Hide() end return end
+  if on then stopPull(); U.Ask(nil); grab = nil; U.peek = false; if kill then kill:Hide() end panel:Hide(); if root.sel then root.sel:Hide() end if W.Tools then W.Tools.Hide() end return end
   root.hint:SetAlpha(0); root.hint.t = nil; root.x:Hide()
   U.wait = IsKeyDown and IsKeyDown(U.HIDEKEY) or nil           -- (Space closed the preview: it has to be let go first)
   root:Show(); panel:Show(); W.Scene.Start(q().sc, "setup"); W.Screen.sc = q().sc
@@ -763,7 +817,9 @@ function U.Open(which)
       if U.peek then if down then U.held = true elseif U.held then U.Peek(false) end end
       if U.wait and not down then U.wait = nil end
     end) end
-  U.on, U.which = true, which or U.which
+  U.on, U.which, U.multi, U.keyFor = true, which or U.which, nil, nil
+  if which == "brk" then U.tab = "screen" end
+  stage.page = 1
   hist, U.snapAt, U.code, U.paste, U.got, U.said, U.usedMsg, U.kept, U.saveAs = {}, nil, nil, nil, nil, nil, nil, nil, nil
   U.sel = U.which == "play" and "mark" or nil
   if U.tab == "piece" then U.tab = "pieces" end
@@ -775,7 +831,8 @@ end
 function U.Close()
   if not U.on then return end
   stopPull(); U.Ask(nil)
-  U.on, grab, U.peek = false, nil, false
+  U.on, grab, U.peek, U.multi, U.keyFor = false, nil, false, nil, nil
+  if W.Tools then W.Tools.Hide() end
   W.Scene.Stop(); W.Screen.sc = nil
   if panel then panel:Hide() end
   if root.sel then root.sel:Hide() end
@@ -784,6 +841,9 @@ function U.Close()
   stage:Clear(); root:Hide()
   W:Send("WM_CLOSE", "setup")
 end
+-- what Tools.lua builds on
+U.x = { setting = setting, changed = changed, option = option, q = q, look = look, sel = sel, lay = lay, limit = limit, settle = settle, cursor = cursor, OWN = OWN, C = C, B = B, lines = lines, fresh = fresh, WIDTH = WIDTH,
+  draw = function(t) draw(t) end, parts = function() return stage, root, panel end, grabbing = function() return grab ~= nil or pull ~= nil end, snap = function() U.snapAt = nil; U.Snap() end }
 function U.Toggle() if U.on then U.Close() else U.Open() end end
 W:Command("reset", "go back to the screens it came with", function(a)
   if a ~= "yes" then W:Print("this puts back the screens it came with. Type /wmat reset yes if you are sure.") return end

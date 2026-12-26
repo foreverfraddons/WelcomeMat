@@ -2,25 +2,37 @@
 
 > **All rights reserved.** You may install Welcome Mat and use it for your own play. Copying, changing or reusing its code, designs, artwork or texts, or uploading it anywhere else, is not allowed without written permission. See [LICENSE](LICENSE).
 
-An addon for **World of Warcraft: Forever**: a welcome screen when you log in and an AFK screen when you're away, drawn over the live game.
+An addon for **World of Warcraft: Forever**: a welcome screen when you log in, an AFK screen when you're away, and scenes for a flight, a new level, logging out, a break and a group photo, drawn over the live game.
 
 ## What it does
-- **Build your own:** 27 pieces (clock, next quest, durability, mail, bags, gold, guild, friends, whispers, raid countdown, cooldowns, your own to-do list and more). Drag them out of the menu to where you want them, as a small tile, a headline or in full.
-- **Start from a ready-made one:** 14 layouts, or an empty screen. Login and AFK can differ or be the same, and each character can have its own.
-- **The live game behind it:** let the camera go round, face your character, sit or kneel, and hide the interface.
+- **Build your own:** 67 pieces (clock, next quest, durability, mail, bags, gold, level, professions, goals, a timer, your own pictures, guild, friends, your group, whispers, raid countdown, a memory game, notes to your other characters, your own to-do list and more). Drag them out of the menu to where you want them, as a small tile, a headline or in full.
+- **On a flight:** where you are going, a line that shows how far you are, when you land and what waits there.
+- **A new level:** a big number with rings, rays and embers, what you gained, what is new for you, and what you can do now. It waits until you are out of the fight.
+- **Good night:** what you did, while the game logs you out.
+- **A break:** a big countdown for a stream or a pause (`/wmat break 10`), with names, gold and mail hidden.
+- **Group photo:** your group side by side as live models.
+- **The scene button** opens a break, a ready-made screen or one you saved while you play. Move it, give its scenes keys, or turn it off.
+- **Start from a ready-made one:** 27 layouts, or an empty screen. Login and AFK can differ or be the same, and each character can have its own.
+- **The live game behind it:** let the camera go round or play your own row of shots, face your character, sit or kneel, and hide the interface.
 - **Your character** as a 3D model, with the emotes, light and gear you choose.
 - **Music:** three songs of its own, or yours.
 - **Your watermark** on the screens, and while you play if you want.
+- **Styles and pages:** glass, only text, your class or the zone's colours; up to five pages on one screen; guide lines, groups and several pieces at once.
+- **The right one by itself:** a saved screen can take over in a city, in a dungeon, in a group, late at night or at the first login of the day.
 - **Share it:** copy a code, paste a friend's. Your own texts stay out unless you add them.
 - **Your screens are safe:** save them by name, and anything that takes the place of one you made asks first or keeps it for you.
 - **Never in the way:** it closes by itself for a fight, an invite, a ready check, a trade or a summon.
 
 ## Works better with
-**EverArrow** (leads you to your quest), **Questicus** (your route), **EyeKneed** (finds a repair vendor or a mailbox) and **AltOrders** (work orders). None of them is needed: what requires one is greyed out and says so.
+**EverArrow** (leads you to your quest), **Questicus** (your route), **EyeKneed** (finds a repair vendor, a mailbox or a trainer), **AltOrders** (work orders) and **ForeverDB** (dungeons, quest chains, upgrades, spells to learn, and how long a flight takes). None of them is needed: what requires one is greyed out and says so.
 
 ## Using it
 - `/wmat` or `/welcomemat` - build your screens. Hold **Space** there to hide the menu.
 - `/wmat login`, `/wmat afk` - look at them
+- `/wmat break 10` - a break of 10 minutes; `/wmat break off` ends it
+- `/wmat photo` - the group photo
+- `/wmat flight`, `/wmat level`, `/wmat night` - look at those scenes
+- `/wmat button` - the scene button on or off
 - `/wmat off` - they no longer open by themselves
 - `/wmat minimap` - the minimap button on or off
 
