@@ -41,10 +41,83 @@ local function hideMap(on)
   end
 end
 W:On("PLAYER_REGEN_ENABLED", function() if map == "owed" then hideMap(false) end end)
+-- 3D models of other addons (a unit frame's picture, user 2026-12-27: "Model from face to face is showing through"): a model doesn't
+-- take the transparency of what it is in, so each gets its own, and gets back what it had. Their addon may load another creature or
+-- change it meanwhile: looked at every frame. New models are found by going through the game's frames again, a few at a time.
+local models, was, at, rest = {}, {}, nil, 0       -- was[model] = { its transparency, that of its picture }
+local function inUI(f)
+  for _ = 1, 40 do
+    if f == UIParent then return true end
+    local ok, up = pcall(f.GetParent, f)
+    if not ok or not up then return false end
+    f = up
+  end
+  return false
+end
+local clock = debugprofilestop or function() return GetTime() * 1000 end
+local function find(n, ms)                         -- (n frames further, ms thousandths of a second at most; true = been through all)
+  if not EnumerateFrames then return true end
+  local t = clock()
+  for i = 1, n do
+    if i % 50 == 0 and clock() - t > ms then return end
+    local ok, f
+    if at then ok, f = pcall(EnumerateFrames, at) else ok, f = pcall(EnumerateFrames) end
+    at = ok and f or nil
+    if not at then return true end
+    if not models[f] and not (f.IsForbidden and f:IsForbidden()) then
+      local good, m = pcall(f.IsObjectType, f, "Model")
+      if good and m and inUI(f) then models[f] = true end
+    end
+  end
+end
+local function clear(m, get, set, w, i)
+  if not m[get] or not m[set] then return end
+  local ok, a = pcall(m[get], m)
+  if not ok then return end
+  local plain = W.Plain(a)
+  if plain == 0 then return end
+  if plain or w[i] == nil then w[i] = a end          -- (a hidden value is only taken once: after that it may be our own 0)
+  pcall(m[set], m, 0)
+end
+local function hideModels(on)
+  if on then
+    for m in pairs(models) do
+      local ok, v = pcall(m.IsVisible, m)
+      if ok and W.Plain(v) then
+        local w = was[m] or {}
+        was[m] = w
+        clear(m, "GetAlpha", "SetAlpha", w, 1); clear(m, "GetModelAlpha", "SetModelAlpha", w, 2)
+      end
+    end
+    return
+  end
+  for m, w in pairs(was) do
+    for i, k in ipairs({ "Alpha", "ModelAlpha" }) do
+      if w[i] ~= nil then
+        local ok, a = pcall(m["Get" .. k], m)
+        -- (its addon gave it something else since: that stays)
+        if ok and (W.Plain(a) == nil or W.Plain(a) == 0) and not pcall(m["Set" .. k], m, w[i]) then pcall(m["Set" .. k], m, 1) end
+      end
+    end
+  end
+  was = {}
+end
+local function stepModels(dt)
+  if rest > 0 then rest = rest - dt elseif find(300, 2) then rest = 5 end
+  hideModels(true)
+end
 local function hideUI(on)
   hideMap(on)
-  if on then if not S.uiAlpha then S.uiAlpha = UIParent:GetAlpha() or 1 end UIParent:SetAlpha(0)
-  elseif S.uiAlpha then UIParent:SetAlpha(S.uiAlpha > 0 and S.uiAlpha or 1); S.uiAlpha = nil end
+  if on then
+    if not S.uiAlpha then
+      S.uiAlpha = UIParent:GetAlpha() or 1
+      at = nil; rest = find(200000, 60) and 5 or 0     -- (what isn't reached now is found in the next moments)
+      hideModels(true)                             -- (before the rest: some addons follow the interface by themselves)
+    end
+    UIParent:SetAlpha(0)
+  elseif S.uiAlpha then -- (models first: an addon that follows the interface has the last word on its own)
+    hideModels(false); UIParent:SetAlpha(S.uiAlpha > 0 and S.uiAlpha or 1); S.uiAlpha = nil
+  end
 end
 S.HideUI = hideUI
 
@@ -57,6 +130,7 @@ local function step(_, dt)
   fast, slow, roster = fast + dt, slow + dt, roster + dt
   if fast >= 1 then fast = 0; if not (W.Setup.on and W.Setup.Busy()) then stage:Refresh(S.fast) end end
   if S.uiAlpha and fast == 0 then hideMap(true) end
+  if S.uiAlpha then stepModels(dt) end
   if slow >= 10 then slow = 0; if not (W.Setup.on and W.Setup.Busy()) then stage:Refresh() end end
   if roster >= 60 then roster = 0; if stage.pieces.guild and C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) end end
   stage:Step(dt)                               -- (after what they say: that puts them back in their place)

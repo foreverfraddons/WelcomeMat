@@ -8,8 +8,8 @@
 local ADDON, W = ...
 _G.WelcomeMat = W
 W.name = ADDON or "WelcomeMat"
-W.version = "0.2.0"
-W.REV = 10
+W.version = "0.2.1"
+W.REV = 11
 W.DIR = "Interface\\AddOns\\" .. W.name .. "\\"
 W.MEDIA = W.DIR .. "Media\\"
 if _G.CommandCenter and _G.CommandCenter.ModuleRev then pcall(_G.CommandCenter.ModuleRev, _G.CommandCenter, "WelcomeMat", W.REV) end
