@@ -92,8 +92,8 @@ function SCENE.level(P, s, o, sc)
     if sc.often == "mine" then P:Edit("At these levels, like 20, 40, 60", sc.lvls, setting(function(v) sc.lvls = L.LevelText(v) end), 240) end
     if sc.often == "mine" and #C.Levels(sc) == 0 then P:Note("Type at least one level from 2 to " .. C.TOP .. ", or it never opens.", T.WARN)
     else line = P:Note(nextUp(), T.TEXT) end
+    P:Check("Tell my guild by itself, at the same levels", sc.guild, o("guild"))
   end
-  P:Check("Tell my guild by itself, at every level", sc.guild, o("guild"))
   P:Note("Never opens in a fight. It waits until you are out of it, stand still and have no window open.")
   local m = has("lvnum")
   if m then OWN.lvnum(P, m) end

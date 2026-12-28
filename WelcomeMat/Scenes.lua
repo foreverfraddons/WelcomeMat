@@ -116,10 +116,11 @@ function C.When(sc)            -- in words
 end
 W:On("WM_LEVEL", function(up)
   local sc = W.Look().level.sc
-  if sc.guild then W.After(2, function() E.TellGuild(up.to) end) end
   local hit = false
   for n = up.from or up.to, up.to do hit = hit or C.LevelHit(sc, n) end
   if not sc.on or not hit then return end
+  -- (at the same levels as the screen, user 2026-12-27)
+  if sc.guild then W.After(2, function() E.TellGuild(up.to) end) end
   local running = due
   due, calm = { t = GetTime(), from = running and running.from or up.from or up.to, to = up.to }, 0
   if not running then W.After(1, wait) end

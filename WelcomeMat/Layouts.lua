@@ -107,7 +107,7 @@ end
 function L.File(s) s = type(s) == "string" and s:gsub("[^%w%s%-_%.%(%)%+&',!\128-\255]", ""):gsub("^%s+", ""):gsub("%s+$", "") or ""; return cut(s, 80) end
 function L.LevelText(s) return (s:sub(1, 1000):gsub("[^%d, ]+", " "):sub(1, 240)) end
 -- when the level up screen opens is yours and not the design's: no ready-made one, saved one or code changes it
-L.WHEN = { "on", "big", "often", "step", "minl", "lvls" }
+L.WHEN = { "on", "big", "often", "step", "minl", "lvls", "guild" }
 function L.KeepWhen(new, old) for _, k in ipairs(L.WHEN) do new.sc[k] = old.sc[k] end return new end
 function L.CleanScreen(s)
   local c = {}

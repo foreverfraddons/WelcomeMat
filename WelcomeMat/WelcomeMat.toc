@@ -2,7 +2,7 @@
 ## Title: |cff5aa9ffWelcome Mat|r
 ## Notes: Screens over the live game: when you log in, when you're away, on a flight, at a new level, when you log out, for a break and for a group photo. Build your own from 67 pieces, share it with friends, add your music and your own watermark.
 ## Author: Fatedfr
-## Version: 0.2.2
+## Version: 0.2.3
 ## X-License: All Rights Reserved
 ## IconTexture: Interface\AddOns\WelcomeMat\Media\icon
 ## SavedVariables: WelcomeMatDB
