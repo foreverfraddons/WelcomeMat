@@ -84,7 +84,7 @@ function List:Label(text, size, hex, x, w, bold)
   return f, f:GetStringHeight()
 end
 function List:Head(text) self:Gap(self.y > 0 and 14 or 0); local _, h = self:Label(text, 20, T.TEXT, 0, nil, true); self:Gap(h + 8) end
-function List:Note(text, hex) local _, h = self:Label(text, 16, hex or T.DIM); self:Gap(h + 10) end
+function List:Note(text, hex) local f, h = self:Label(text, 16, hex or T.DIM); self:Gap(h + 10) return f end
 
 -- done typing: keys go to the setup again
 function T.Blur() local e = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus(); if e and e.ClearFocus and e.wmId then e:ClearFocus() end end

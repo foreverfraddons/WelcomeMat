@@ -46,7 +46,7 @@ L.OPT = { w = 420, op = 100, rd = 0, bd = false, tc = "", fnt = "b", ["in"] = "f
 -- a screen's
 L.SCREEN = { on = true, cam = "still", camSp = 4, camDir = "l", camAng = "back", camDist = "none", back = "y", pose = "none", ui = true,
   src = "zone", track = 0, file = "", vol = 45, auto = true, fadeIn = 3, order = "turn", mins = 4, exit = "key", miss = "grey", wh = "l", fadeS = 25,
-  turn = 0, tint = "none", accBy = "own", dusk = false, hide = false, away = false, awayT = "", minf = 45, big = false, guild = false, shots = {} }
+  turn = 0, tint = "none", accBy = "own", dusk = false, hide = false, away = false, awayT = "", minf = 45, big = false, often = "all", step = 10, minl = 2, lvls = "", guild = false, shots = {} }
 
 L.EMOTES = { "Idle", "Wave", "Dance", "Cheer", "Flex", "Roar", "Bow", "Laugh", "Talk", "Point", "Clap", "Kneel", "Beg", "Cry", "Kiss", "Shout", "Sit", "Sleep" }
 L.ANIM = { Idle = 0, Wave = 67, Dance = 69, Cheer = 68, Flex = 82, Roar = 74, Bow = 66, Laugh = 70, Talk = 60, Point = 84, Clap = 80,
@@ -90,9 +90,9 @@ function L.CleanOptions(o)
   end
   return c
 end
-local SONE = { tint = { "none", "glass", "text", "class", "zone" }, accBy = { "own", "class", "zone" }, cam = { "still", "orbit", "sway", "zoom", "shots" }, camDir = { "l", "r" }, camAng = { "back", "side", "front" }, camDist = { "none", "near", "mid", "far" }, back = { "y", "n" },
+local SONE = { often = { "all", "step", "max", "mine" }, tint = { "none", "glass", "text", "class", "zone" }, accBy = { "own", "class", "zone" }, cam = { "still", "orbit", "sway", "zoom", "shots" }, camDir = { "l", "r" }, camAng = { "back", "side", "front" }, camDist = { "none", "near", "mid", "far" }, back = { "y", "n" },
   pose = { "none", "sit", "sleep", "dance", "kneel", "cheer" }, src = { "off", "zone", "mine", "file" }, order = { "one", "turn", "mix" }, exit = { "key", "move", "btn" }, miss = { "grey", "hide" }, wh = { "l", "d", "r" } }
-local SNUM = { camSp = { 1, 10 }, vol = { 0, 100 }, fadeIn = { 0, 10 }, fadeS = { 8, 120 }, mins = { 1, 20 }, turn = { 0, 120 }, minf = { 0, 300 } }
+local SNUM = { camSp = { 1, 10 }, vol = { 0, 100 }, fadeIn = { 0, 10 }, fadeS = { 8, 120 }, mins = { 1, 20 }, turn = { 0, 120 }, minf = { 0, 300 }, step = { 2, 30 }, minl = { 2, 60 } }
 -- the camera's shots: { angle in degrees round you, distance, what it does, seconds, cut = without a turn between }
 local function cleanShots(v)
   local o = {}
@@ -105,6 +105,10 @@ local function cleanShots(v)
 end
 -- a file name in one of the addon's own folders: never a path
 function L.File(s) s = type(s) == "string" and s:gsub("[^%w%s%-_%.%(%)%+&',!\128-\255]", ""):gsub("^%s+", ""):gsub("%s+$", "") or ""; return cut(s, 80) end
+function L.LevelText(s) return (s:sub(1, 1000):gsub("[^%d, ]+", " "):sub(1, 240)) end
+-- when the level up screen opens is yours and not the design's: no ready-made one, saved one or code changes it
+L.WHEN = { "on", "big", "often", "step", "minl", "lvls" }
+function L.KeepWhen(new, old) for _, k in ipairs(L.WHEN) do new.sc[k] = old.sc[k] end return new end
 function L.CleanScreen(s)
   local c = {}
   for k, d in pairs(L.SCREEN) do
@@ -114,6 +118,7 @@ function L.CleanScreen(s)
     elseif SNUM[k] then c[k] = num(v, SNUM[k][1], SNUM[k][2], d)
     elseif k == "shots" then c[k] = cleanShots(v)
     elseif k == "awayT" then c[k] = cut(type(v) == "string" and v:gsub("[%z\1-\31|]", "") or "", 100)
+    elseif k == "lvls" then c[k] = type(v) == "string" and L.LevelText(v) or ""
     elseif k == "track" then c[k] = math.floor(num(v, 0, 2, 0))
     elseif k == "file" then
       -- several files: one on each line
@@ -122,6 +127,10 @@ function L.CleanScreen(s)
       c[k] = table.concat(l, "\n")
     else if type(v) == "boolean" then c[k] = v else c[k] = d end end
   end
+  -- (until 0.2.1 there was only "big": every 10 levels. It is kept up, for a code that goes to somebody with an older one)
+  if type(s) == "table" and s.often == nil and s.big == true then c.often, c.step = "step", 10 end
+  c.step, c.minl = math.floor(c.step), math.floor(c.minl)
+  c.big = c.often == "step" and c.step == 10
   return c
 end
 -- a whole screen; nil when there is nothing usable in it
@@ -292,13 +301,14 @@ function L.Own(slot, all)
   -- (without pieces there can still be a camera, songs, a pose; its colours alone are nothing to keep)
   if #q.list == 0 then b.list, all = {}, false end
   a.sc.on, a.sc.wh = b.sc.on, b.sc.wh          -- (whether it opens by itself stays as it is anyway)
+  if slot == "level" then L.KeepWhen(a, b) end
   if not all then a.acc, a.dark = b.acc, b.dark end
   return not same(a, b)
 end
 function L.SavedAs(slot)
   local look = W.Look()
   for _, e in ipairs(W.db.saved) do
-    if (e.which == "play") == (slot == "play") and same(e.q, look[slot]) and (slot ~= "play" or e.mark == look.mark) then return e end
+    if (e.which == "play") == (slot == "play") and same(slot == "level" and L.KeepWhen(W.Copy(e.q), look[slot]) or e.q, look[slot]) and (slot ~= "play" or e.mark == look.mark) then return e end
   end
 end
 function L.SavedCount() local n = 0; for _, e in ipairs(W.db.saved) do if not e.auto then n = n + 1 end end return n end

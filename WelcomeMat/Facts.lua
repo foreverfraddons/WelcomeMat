@@ -362,12 +362,12 @@ end)
 W:On("PLAYER_LEVEL_UP", function(level, hp, mp, talents)
   level, hp, mp, talents = W.Plain(level), W.Plain(hp), W.Plain(mp), W.Plain(talents)
   if type(level) ~= "number" then return end
-  local l = lv()
-  local up = { to = level, secs = F.LevelTime(), q = l.q or 0, k = l.k or 0, was = before or {}, at = W.Now(), hp = hp, mp = mp, talents = talents, part = l.part }
+  local l, c = lv(), W.Char()
+  local from = type(c.level) == "number" and c.level < level and c.level + 1 or level          -- (several levels in one go)
+  local up = { to = level, from = from, secs = F.LevelTime(), q = l.q or 0, k = l.k or 0, was = before or {}, at = W.Now(), hp = hp, mp = mp, talents = talents, part = l.part }
   -- (two at once: what the first one brought counts too)
-  if waiting then up.was, up.secs, up.q, up.k = waiting.was, waiting.secs, waiting.q, waiting.k; up.part = waiting.part end
+  if waiting then up.was, up.secs, up.q, up.k = waiting.was, waiting.secs, waiting.q, waiting.k; up.part, up.from = waiting.part, waiting.from end
   waiting = up
-  local c = W.Char()
   c.lv, tick = { secs = 0, q = 0, k = 0 }, GetTime()
   if type(c.cur) == "table" then c.cur.lv0 = c.cur.lv0 or level - 1; c.cur.lv1 = level end
   W.After(1.5, function()

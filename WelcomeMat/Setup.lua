@@ -352,6 +352,7 @@ local function useSaved(e)
     replace(function(old, slot)
       local new = W.Copy(e.q)
       if e.which ~= slot then new.sc.on, new.sc.wh = old.sc.on, old.sc.wh end
+      if slot == "level" then L.KeepWhen(new, old) end
       return new
     end, L.SavedName(e), true, function() L.Front(e) end)
     return
@@ -370,6 +371,10 @@ local sec = function(v) return ("%.1f s"):format(v) end
 local px = function(v) return ("%d"):format(v) end
 
 function TAB.pieces(P)
+  if U.which == "level" then
+    P:Head("When it opens")
+    P:Buttons({ { W.Scenes.When(q().sc), function() U.tab = "screen"; draw(true) end, { size = 16, on = q().sc.on, icon = "clock" } } }, 1, 36)
+  end
   P:Head("Start from a ready-made one")
   local l = {}
   local scene = L.Scene(U.which)
@@ -378,7 +383,7 @@ function TAB.pieces(P)
       replace(function(old)
         local new = L.Make(id)
         new.acc, new.dark, new.sc.on, new.sc.wh = old.acc, old.dark, old.sc.on, old.sc.wh
-        for _, k in ipairs({ "minf", "big", "guild", "away", "awayT", "tint", "accBy", "dusk", "hide" }) do new.sc[k] = old.sc[k] end
+        for _, k in ipairs({ "minf", "big", "often", "step", "minl", "lvls", "guild", "away", "awayT", "tint", "accBy", "dusk", "hide" }) do new.sc[k] = old.sc[k] end
         return new
       end, L.PRESETS[id][1])
     end, { on = q().preset == id, size = 16 } }

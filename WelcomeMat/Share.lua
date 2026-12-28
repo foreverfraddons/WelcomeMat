@@ -198,7 +198,7 @@ function S.Use(got, where)
   for _, s in ipairs(L.SCENES) do if got[s.id] and (where == "all" or where == s.id) then over[#over + 1] = s.id end end
   if where ~= "all" and L.Scene(where) then over = { where } end
   L.Keep(over, true)
-  local function put(k, q) if q then look[k] = W.Copy(q) end end
+  local function put(k, q) if q then local old = look[k]; look[k] = W.Copy(q); if k == "level" and old then L.KeepWhen(look[k], old) end end end
   if where == "all" then
     if got.both then put("both", got.both); look.same = true
     elseif got.login or got.afk then

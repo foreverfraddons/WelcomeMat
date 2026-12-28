@@ -76,8 +76,24 @@ function SCENE.flight(P, s, o, sc)
 end
 function SCENE.level(P, s, o, sc)
   P:Check("Open when I reach a new level", sc.on, o("on"))
-  P:Check("Only the big ones: every 10 levels", sc.big, o("big"))
-  P:Check("Tell my guild by itself", sc.guild, o("guild"))
+  if sc.on then
+    local now = W.Data.Call(UnitLevel, "player") or 1
+    local function set(k, panelToo) return setting(function(v) sc[k] = v; sc.big = sc.often == "step" and sc.step == 10 end, panelToo) end
+    P:Choice("How often", { { "all", "Every level" }, { "step", "Every few levels" }, { "max", "Only at level " .. C.TOP }, { "mine", "My own levels" } }, sc.often, set("often"), 2)
+    -- (the sliders write the line under them themselves: drawing the menu again would end the drag)
+    local line
+    local function nextUp()
+      local n = C.NextLevel(sc, now)
+      return "You are level " .. now .. (n and ". Next time: level " .. n .. "." or now < C.TOP and ". No level to come fits this." or ": it won't open again on this character.")
+    end
+    local function slide(k) local f = set(k, false); return function(v) f(v); if line then line:SetText(nextUp()) end end end
+    if sc.often == "step" then P:Slider("Every", 2, 30, 1, sc.step, slide("step"), function(v) return ("%d levels"):format(v) end) end
+    if sc.often == "all" or sc.often == "step" then P:Slider("Not before level", 2, C.TOP, 1, sc.minl, slide("minl"), function(v) return v <= 2 and "no minimum" or ("%d"):format(v) end) end
+    if sc.often == "mine" then P:Edit("At these levels, like 20, 40, 60", sc.lvls, setting(function(v) sc.lvls = L.LevelText(v) end), 240) end
+    if sc.often == "mine" and #C.Levels(sc) == 0 then P:Note("Type at least one level from 2 to " .. C.TOP .. ", or it never opens.", T.WARN)
+    else line = P:Note(nextUp(), T.TEXT) end
+  end
+  P:Check("Tell my guild by itself, at every level", sc.guild, o("guild"))
   P:Note("Never opens in a fight. It waits until you are out of it, stand still and have no window open.")
   local m = has("lvnum")
   if m then OWN.lvnum(P, m) end

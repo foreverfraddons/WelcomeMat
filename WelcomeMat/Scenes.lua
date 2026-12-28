@@ -79,15 +79,49 @@ local function wait()
   if not due then return end
   if GetTime() - due.t > 1200 then due = nil return end
   calm = free() and calm + 1 or 0
+  -- (turned off, or other levels chosen, while it waited)
+  local sc, hit = W.Look().level.sc, false
+  for n = due.from, due.to do hit = hit or C.LevelHit(sc, n) end
+  if not sc.on or not hit then due = nil return end
   if calm >= 2 then due, calm = nil, 0; S.Open("level") return end
   W.After(1, wait)
+end
+-- which levels it opens at (user 2026-12-27: "turn on and off and change how often it goes off like very ten level or juat at 60 etc")
+C.TOP = 60
+function C.Levels(sc)          -- your own ones, in order, each once
+  local l, seen = {}, {}
+  for n in tostring(sc.lvls or ""):gmatch("%d+") do
+    n = tonumber(n)
+    if n >= 2 and n <= C.TOP and not seen[n] then seen[n] = true; l[#l + 1] = n end
+  end
+  table.sort(l)
+  return l
+end
+-- (user, a little later: "being able to set a minimum to start the level up ontop of because able to set the intervals")
+function C.LevelHit(sc, n)
+  if sc.often == "max" then return n == C.TOP elseif sc.often == "mine" then return W.Has(C.Levels(sc), n) and true or false end
+  return n >= sc.minl and (sc.often ~= "step" or n % sc.step == 0)
+end
+function C.NextLevel(sc, now) for n = now + 1, C.TOP do if C.LevelHit(sc, n) then return n end end end
+function C.When(sc)            -- in words
+  if not sc.on then return "Turned off" end
+  local from = sc.minl > 2 and ", from level " .. sc.minl or ""
+  if sc.often == "step" then return "Every " .. sc.step .. " levels" .. from elseif sc.often == "max" then return "Only at level " .. C.TOP end
+  if sc.often == "mine" then
+    local l = C.Levels(sc)
+    if #l == 0 then return "Never: no levels typed in" end
+    return (#l == 1 and "Only at level " or "At level ") .. (#l <= 6 and table.concat(l, ", ") or table.concat(l, ", ", 1, 5) .. " and " .. #l - 5 .. " more")
+  end
+  return "At every new level" .. from
 end
 W:On("WM_LEVEL", function(up)
   local sc = W.Look().level.sc
   if sc.guild then W.After(2, function() E.TellGuild(up.to) end) end
-  if not sc.on or sc.big and up.to % 10 ~= 0 then return end
+  local hit = false
+  for n = up.from or up.to, up.to do hit = hit or C.LevelHit(sc, n) end
+  if not sc.on or not hit then return end
   local running = due
-  due, calm = { t = GetTime() }, 0
+  due, calm = { t = GetTime(), from = running and running.from or up.from or up.to, to = up.to }, 0
   if not running then W.After(1, wait) end
 end)
 
@@ -133,7 +167,34 @@ W:Command("break", "a break with a countdown: /wmat break 10 (minutes), /wmat br
   C.Break(tonumber(a))
 end)
 W:Command("photo", "your group side by side", function() open("photo") end)
-for id, t in pairs({ flight = "look at your flight screen", level = "look at your level up screen", night = "look at your good night screen" }) do W:Command(id, t, function() open(id, "look") end) end
+-- /wmat level = look at it; off, on, every, every 10, from 20, 60, 20 40 60 = when it opens
+W:Command("level", "look at your level up screen; /wmat level off, on, every, every 10, from 20, 60 or 20 40 60 says when it opens", function(a)
+  a = (a or ""):lower()
+  if a == "" then open("level", "look") return end
+  local sc = W.Look().level.sc
+  local step, from = a:match("^every%s+(%d+)$"), tonumber(a:match("^from%s+(%d+)$") or "")
+  local s2, f2 = a:match("^every%s+(%d+)%s+from%s+(%d+)$")
+  if W.Setup.on then W.Setup.x.snap() end
+  if step then step = tonumber(step) end
+  if a == "off" then sc.on = false
+  elseif a == "on" then sc.on = true
+  elseif a == "every" or a == "all" or step == 1 then sc.on, sc.often = true, "all"
+  elseif step and step >= 2 and step <= 30 then sc.on, sc.often, sc.step = true, "step", step
+  elseif s2 and tonumber(s2) >= 2 and tonumber(s2) <= 30 and tonumber(f2) >= 2 and tonumber(f2) <= C.TOP then
+    sc.on, sc.often, sc.step, sc.minl = true, "step", tonumber(s2), tonumber(f2)
+  elseif from and from >= 2 and from <= C.TOP then
+    sc.on, sc.minl = true, from
+    if sc.often == "max" or sc.often == "mine" then sc.often = "all" end
+  elseif a:find("^[%d,;/ ]+$") and #C.Levels({ lvls = a }) > 0 then
+    local l = C.Levels({ lvls = a })
+    if #l == 1 and l[1] == C.TOP then sc.on, sc.often = true, "max" else sc.on, sc.often, sc.lvls = true, "mine", table.concat(l, ", ") end
+  else W:Print("say /wmat level off, on, every, every 10, from 20, every 10 from 20, 60, or your own levels like 20 40 60.") return end
+  sc.big = sc.often == "step" and sc.step == 10
+  if W.Setup.on then W.Setup.code = nil; W.Setup.x.draw() end
+  local w = C.When(sc)
+  W:Print("the level up screen: " .. w:sub(1, 1):lower() .. w:sub(2) .. ".")
+end)
+for id, t in pairs({ flight = "look at your flight screen", night = "look at your good night screen" }) do W:Command(id, t, function() open(id, "look") end) end
 
 -- ------------------------------------------------------------------ the button while you play
 -- W.db.button = { on, look = "both" / "icon" / "hover", first, ask, min, x, y, list = { { k, key } } }; k = a scene, "p_afk1" (ready-made), "s12" (saved)
