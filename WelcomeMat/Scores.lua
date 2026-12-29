@@ -1,6 +1,7 @@
 -- High scores of the minigames (user 2026-12-27: "highscores that connect to others with the addons for specific flight paths"): a list
 -- for each route and direction (everybody on it has about the same time in the air), for today and for all time. Guild, group and Battle.net
 -- friends who have Welcome Mat tell each other theirs by addon messages; nothing else is sent. No drawing here.
+-- On the ground (waiting for a raid, user 2026-12-29: "they have seperate highscores from the flight games") the games have lists of their own.
 local W = WelcomeMat
 local D = W.Data
 local call = D.Call
@@ -25,13 +26,16 @@ function Z.Day() return math.floor(W.Now() / 86400) end                  -- (the
 function Z.DayLeft() return 86400 - W.Now() % 86400 end
 
 -- ------------------------------------------------------------------ what is saved
--- W.db.games.scores[guid] = { n = name, c = class number, mine, a = { [code] = best }, t = { d = day, [code] = best }, r = { ["23>40"] = { [code] = best, at } } }
+-- W.db.games.scores[guid] = { n = name, c = class number, mine, a = { [code] = best }, t = { d = day, [code] = best }, r = { ["23>40"] = { [code] = best, at } },
+--   g = { [code] = best on the ground }, gt = { d = day, [code] = best on the ground } }; a and t are the ones in the air (and of the word and the sudoku, which are the same anywhere)
 local function games() return W.db.games end
 local function first(n) return tostring(n or ""):match("^[^%-%s]+") end
 local function routeOk(k) if type(k) ~= "string" then return false end local a, b = k:match("^(%d+)>(%d+)$"); return a and #a <= 5 and #b <= 5 or false end
 local function cleanOne(e)
   if type(e) ~= "table" or type(e.n) ~= "string" then return nil end
-  local o = { n = e.n:gsub("[%c|;,]", ""):sub(1, 60), c = tonumber(e.c), mine = e.mine == true or nil, at = tonumber(e.at) or 0, a = {}, t = {}, r = {} }
+  local o = { n = e.n:gsub("[%c|;,]", ""):sub(1, 60), c = tonumber(e.c), mine = e.mine == true or nil, at = tonumber(e.at) or 0, a = {}, t = {}, r = {}, g = {}, gt = {} }
+  for k, v in pairs(type(e.g) == "table" and e.g or {}) do if Z.ROUTED[k] and sane(k, v) then o.g[k] = v end end
+  if type(e.gt) == "table" and type(e.gt.d) == "number" then o.gt.d = e.gt.d; for k, v in pairs(e.gt) do if Z.ROUTED[k] and sane(k, v) then o.gt[k] = v end end end
   for k, v in pairs(type(e.a) == "table" and e.a or {}) do if sane(k, v, true) then o.a[k] = v end end
   if type(e.t) == "table" and type(e.t.d) == "number" then o.t.d = e.t.d; for k, v in pairs(e.t) do if k ~= "d" and k ~= "word" and sane(k, v) then o.t[k] = v end end if sane("d", e.t.word) then o.t.word = e.t.word end end
   for k, r in pairs(type(e.r) == "table" and e.r or {}) do
@@ -39,6 +43,18 @@ local function cleanOne(e)
       local n = { at = tonumber(r.at) or 0 }
       for c, v in pairs(r) do if Z.ROUTED[c] and sane(c, v) then n[c] = v end end
       o.r[k] = n
+    end
+  end
+  -- from 0.3.0, which knew one list for both. Yours: a best that no route has was made on the ground; one of today that can't be told
+  -- apart is dropped. Those of others: only the routes stay, they tell the rest again themselves.
+  if e.g == nil then
+    for c in pairs(Z.ROUTED) do
+      local top, was, now, there = nil, o.a[c], o.t[c], false
+      for _, r in pairs(o.r) do if r[c] then if not top or Z.Better(c, r[c], top) then top = r[c] end there = there or r[c] == now end end
+      o.a[c] = top
+      if o.mine and was and was ~= top then o.g[c] = was end
+      if not (o.mine and there) then o.t[c] = nil end
+      if now and now == o.g[c] then o.gt.d = o.t.d; o.gt[c], o.t[c] = now, nil end
     end
   end
   if not o.mine then              -- (never more than is taken in from others)
@@ -70,7 +86,7 @@ local function me()
   local id = (W.Char() and W.guid) or nil
   if not id then return nil end
   local e = games().scores[id]
-  if not e then e = { a = {}, t = {}, r = {} }; games().scores[id] = e end
+  if not e then e = { a = {}, t = {}, r = {}, g = {}, gt = {} }; games().scores[id] = e end
   e.n, e.mine, e.at = W.MyName(), true, W.Now()
   local ok, _, _, class = pcall(UnitClass, "player")
   e.c = ok and W.Plain(class) or e.c
@@ -84,6 +100,7 @@ function Z.Route()
   if f and f.fromId and f.toId then return f.fromId .. ">" .. f.toId end
   return nil
 end
+function Z.Air() return (W.Facts and W.Facts.fly or call(UnitOnTaxi, "player")) and true or false end
 W:On("WM_FLY", function(f)
   if not (f.fromId and f.toId) then return end
   games().names[f.fromId], games().names[f.toId] = f.from, f.to
@@ -97,17 +114,25 @@ function Z.RouteName(k)
 end
 
 -- ------------------------------------------------------------------ a score of yours -> what it is the best of: { route =, day =, all = }
-function Z.Add(code, v, route, run)
+-- ground = it wasn't played on a flight: its own lists
+function Z.Add(code, v, route, run, ground)
   local e = me()
   local new = {}
   if not e then return new end
   if not sane(code, v) then new.no = true return new end               -- (a time the list doesn't take: its page says so)
   local out, day = {}, Z.Day()
   if e.t.d ~= day then e.t = { d = day } end
+  if ground and Z.ROUTED[code] then
+    if e.gt.d ~= day then e.gt = { d = day } end
+    if not e.gt[code] or Z.Better(code, v, e.gt[code]) then e.gt[code] = v; new.day = true; out[#out + 1] = code .. "y:" .. v end
+    if not e.g[code] or Z.Better(code, v, e.g[code]) then e.g[code] = v; new.all = true; out[#out + 1] = code .. "x:" .. v end
+    if #out > 0 then Z.Tell(out) end
+    return new
+  end
   local k = tkey(code)
-  if not e.t[k] or Z.Better(code, v, e.t[k]) then e.t[k] = v; new.day = true; out[#out + 1] = code .. "t:" .. v end
+  if not e.t[k] or Z.Better(code, v, e.t[k]) then e.t[k] = v; new.day = true; out[#out + 1] = code .. (Z.ROUTED[code] and "p:" or "t:") .. v end
   local all = code == "d" and run or code ~= "d" and v or nil
-  if all and sane(code, all, true) and (not e.a[code] or Z.Better(code, all, e.a[code], true)) then e.a[code] = all; new.all = true; out[#out + 1] = code .. "a:" .. all end
+  if all and sane(code, all, true) and (not e.a[code] or Z.Better(code, all, e.a[code], true)) then e.a[code] = all; new.all = true; out[#out + 1] = code .. (Z.ROUTED[code] and "o:" or "a:") .. all end
   if route and routeOk(route) and Z.ROUTED[code] then
     local r = e.r[route]
     if not r then r = {}; e.r[route] = r end
@@ -171,10 +196,12 @@ end
 -- ------------------------------------------------------------------ the lists
 local function value(e, code, scope, route)
   if scope == "route" then local r = route and e.r[route]; return r and r[code] end
+  if scope == "gday" then return e.gt.d == Z.Day() and e.gt[code] or nil end
+  if scope == "gall" then return e.g[code] end
   if scope == "day" then return e.t.d == Z.Day() and e.t[tkey(code)] or nil end
   return e.a[code]
 end
--- scope = "route" | "day" | "all", with = "guild" | "friends" | "group" -> { { id, n, v, me } ... }, the best first
+-- scope = "route" | "day" | "all" (in the air) | "gday" | "gall" (on the ground), with = "guild" | "friends" | "group" -> { { id, n, v, me } ... }, the best first
 function Z.List(code, scope, with, route)
   local l, s = {}, who()
   local _, mine = me()
@@ -186,6 +213,20 @@ function Z.List(code, scope, with, route)
   end
   table.sort(l, function(a, b) if a.v ~= b.v then return Z.Better(code, a.v, b.v, scope == "all") end if a.me ~= b.me then return a.me and true or false end if a.n ~= b.n then return a.n < b.n end return a.id < b.id end)
   return l
+end
+-- the best you ever did, wherever it was
+function Z.Top(code)
+  local e = me()
+  local a, g = e and e.a[code], e and e.g[code]
+  return a and g and (Z.Better(code, a, g) and a or g) or a or g
+end
+-- who you play against by yourself: your group on the ground, once somebody in it has scores (of this game); else your guild
+function Z.With(code)
+  if not Z.Air() and call(IsInGroup) then
+    local s = who()
+    for id in pairs(s.group) do local e = games().scores[id]; if e and not e.mine and not games().hide[id] and (code and e.g[code] or not code and next(e.g)) then return "group" end end
+  end
+  return "guild"
 end
 -- the routes you have flown with a score on them, the last ones first -> { { r, at } ... }
 function Z.Routes()
@@ -262,8 +303,10 @@ local known = {}                         -- Battle.net friends who have the addo
 local function all()
   local e, l = me(), {}
   if not e then return l end
-  for c, v in pairs(e.a) do l[#l + 1] = c .. "a:" .. v end
-  if e.t.d == Z.Day() then for c in pairs(CAN) do local v = e.t[tkey(c)]; if v then l[#l + 1] = c .. "t:" .. v end end end
+  for c, v in pairs(e.a) do l[#l + 1] = c .. (Z.ROUTED[c] and "o:" or "a:") .. v end
+  if e.t.d == Z.Day() then for c in pairs(CAN) do local v = e.t[tkey(c)]; if v then l[#l + 1] = c .. (Z.ROUTED[c] and "p:" or "t:") .. v end end end
+  for c, v in pairs(e.g) do l[#l + 1] = c .. "x:" .. v end
+  if e.gt.d == Z.Day() then for c in pairs(Z.ROUTED) do if e.gt[c] then l[#l + 1] = c .. "y:" .. e.gt[c] end end end
   local rs = {}
   for k, r in pairs(e.r) do rs[#rs + 1] = { k, r } end
   table.sort(rs, function(a, b) return (a[2].at or 0) > (b[2].at or 0) end)
@@ -346,15 +389,21 @@ function Z.Hear(text, from, bn)
   if bn and not known[bn] then known[bn] = GetTime(); answer("BN", bn) end
   local e = games().scores[id]
   local met = e ~= nil
-  if not e then room(); e = { a = {}, t = {}, r = {} }; games().scores[id] = e end
+  if not e then room(); e = { a = {}, t = {}, r = {}, g = {}, gt = {} }; games().scores[id] = e end
   e.n, e.c, e.at = name:sub(1, 60), tonumber(class), W.Now()
   day = tonumber(day)
   local n = 0
   for _ in pairs(e.r) do n = n + 1 end
   for x in rest:gmatch("[^,]+") do
-    local code, where, v = x:match("^(%l)([%d>at]+):(%d+)$")
+    local code, where, v = x:match("^(%l)([%d>atopxy]+):(%d+)$")
     v = tonumber(v)
+    -- o, p = the best and today's in the air, x, y = on the ground. (a and t of these games come from 0.3.0, which put both together: not taken)
+    if code and (where == "a" or where == "t") and Z.ROUTED[code] then code = nil
+    elseif code and (where == "o" or where == "p") then where = Z.ROUTED[code] and (where == "o" and "a" or "t") or "" end
     if code and where == "a" then if sane(code, v, true) then e.a[code] = v end
+    elseif code and where == "x" then if Z.ROUTED[code] and sane(code, v) then e.g[code] = v end
+    elseif code and where == "y" then
+      if Z.ROUTED[code] and sane(code, v) and day == Z.Day() then if e.gt.d ~= day then e.gt = { d = day } end e.gt[code] = v end
     elseif code and where == "t" then
       if sane(code, v) and day == Z.Day() then if e.t.d ~= day then e.t = { d = day } end e.t[tkey(code)] = v end
     elseif code and routeOk(where) and Z.ROUTED[code] and sane(code, v) then

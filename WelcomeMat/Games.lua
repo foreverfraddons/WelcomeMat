@@ -26,7 +26,7 @@ function M.Of(id) for _, g in ipairs(M.LIST) do if g.id == id or g.c == id then 
 M.pages = {}                             -- [id] = { build(page), open(page), close(page), step(page, dt), key(page, key), land(page) }: each game fills in its own
 local win, at, over                      -- at = the page shown, over = it was opened on one of the screens
 local db = function() return W.db.games end
-local board = { c = "w", scope = "route", with = "guild" }
+local board = { c = "w", scope = "route", with = "guild", air = false }
 
 -- ------------------------------------------------------------------ small things to build with
 function M.Text(p, size, bold, hex) local f = T.Text(p, size, "b", bold); if hex then f:SetTextColor(T.Hex(hex)) end return f end
@@ -81,6 +81,16 @@ function M.Rows(P_, l, code, scope, most, none)
     if f.id and f:IsMouseOver() then f.x:Show(); f.v:Hide() end
     P_:Gap(42)
   end
+end
+
+-- the list beside a game: this flight's, or the one of the ground (when = "day" / "all")
+function M.Here(P_, code, when, most, more)
+  local r, air = Z.Route(), Z.Air()
+  local with = Z.With(code)
+  local scope = r and "route" or air and when or "g" .. when
+  P_:Head(r and "This flight" or air and (when == "day" and "In the air today" or "Best in the air") or when == "day" and "On the ground today" or "Best on the ground")
+  if r then P_:Note(Z.RouteName(r) .. (more and ". " .. more or "")) elseif with == "group" then P_:Note("With your group") end
+  M.Rows(P_, Z.List(code, scope, with, r), code, scope, most, r and "Nobody has a score on this route yet." or when == "day" and "Nobody has played today." or nil)
 end
 
 -- ------------------------------------------------------------------ the window
@@ -191,12 +201,21 @@ end
 W:On("PLAYER_REGEN_DISABLED", function() M.Close("fight") end)
 W:On("WM_OPEN", function(which) if which == "setup" then M.Close("game") end end)
 W:On("WM_CLOSE", function() if over then M.Close("game") end end)        -- (the screen it was opened on is gone)
-W:On("WM_LAND", function() if win and win:IsShown() then local pg = M.pages[at]; if pg and pg.land then W.Try(pg.land, pg.f) end end end)
+-- (up in the air or down again while they are open: the lists beside the games are other ones now)
+local function moved()
+  if not (win and win:IsShown()) then return end
+  local pg = M.pages[at]
+  land()
+  if at == "home" then W.Try(pg.open, pg.f) else M.Draw() end
+end
+W:On("WM_LAND", function() if win and win:IsShown() then local pg = M.pages[at]; if pg and pg.land then W.Try(pg.land, pg.f) end moved() end end)
+W:On("WM_FLY", moved)
 W:On("WM_SCORES", function() W.Throttle("wmboard", 1, M.Draw) end)
 for _, e in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do W:On(e, function() W.After(.2, function() if win then size() end end) end) end
 W:Command("games", "the minigames: Sandworm, Sinkhole, the word of the day and more", function(a)
-  if W.Setup.on then W:Print("close the setup first.") return end
   local id = (a or ""):lower()
+  if id == "button" then W.db.play.on = not W.db.play.on; M.PlayButton(); W:Print(W.db.play.on and (W.InCombat() and "the games button comes back after the fight." or "the games button is there again.") or "the games button is gone. /wmat games still opens them.") return end
+  if W.Setup.on then W:Print("close the setup first.") return end
   if not M.Open(M.pages[id] and id ~= "" and id or "home") then W:Print("not during a fight.") end
 end)
 
@@ -208,6 +227,11 @@ local function best(g)            -- the line under its name
   end
   if g.id == "sud" then local d = M.SudToday and M.SudToday(); if d then return d end end
   local e = Z.Me()
+  if Z.ROUTED[g.c] then
+    local air = Z.Air()
+    local v = e and (air and e.a or e.g)[g.c]
+    return v and (air and "Best in the air: " or "Best on the ground: ") .. g.fmt(v) or air and "Not played in the air yet" or "Not played on the ground yet"
+  end
   local v = e and e.a[g.c]
   return v and "Your best: " .. g.fmt(v, true) or "Not played yet"
 end
@@ -216,16 +240,19 @@ local WITH = { { "guild", "Guild" }, { "friends", "Friends" }, { "group", "Group
 local function lists(P_, most)
   local r = Z.Route()
   local g = M.Of(board.c)
-  if board.scope == "route" and not Z.ROUTED[board.c] then board.scope = "day" end
+  local both = Z.ROUTED[board.c]
+  local ground = both and not board.air
+  if board.scope == "route" and (ground or not both) then board.scope = "day" end
   local l = {}
   for i, x in ipairs(M.LIST) do l[i] = { x.c, x.s or x.n } end
   P_:Choice(nil, l, board.c, function(v) board.c = v; M.Draw() end, 3)
+  if both then P_:Choice(nil, { { false, "On the ground" }, { true, "On a flight" } }, board.air, function(v) board.air = v; M.Draw() end) end
   local t = {}
-  for _, x in ipairs(tabs) do if x[1] ~= "route" or Z.ROUTED[board.c] then t[#t + 1] = x end end
+  for _, x in ipairs(tabs) do if x[1] ~= "route" or both and not ground then t[#t + 1] = x end end
   P_:Choice(nil, t, board.scope, function(v) board.scope = v; M.Draw() end)
   local k = r or db().last
-  P_:Label(board.scope == "route" and (k and Z.RouteName(k) or "No flight yet") or board.scope == "day" and (Z.ROUTED[board.c] and "Any flight or none, today" or "Today's, the same for everybody") or board.c == "d" and "The longest run of days" or "The best ever", 21, TEXT, 0, nil, true); P_:Gap(32)
-  M.Rows(P_, board.scope == "route" and not k and {} or Z.List(board.c, board.scope, board.with, k), board.c, board.scope, most, board.scope == "route" and not k and "Take a flight and play: each route has a list of its own." or nil)
+  P_:Label(board.scope == "route" and (k and Z.RouteName(k) or "No flight yet") or board.scope == "day" and (ground and "On the ground, today" or both and "Any flight, today" or "Today's, the same for everybody") or board.c == "d" and "The longest run of days" or ground and "The best ever on the ground" or both and "The best ever on any flight" or "The best ever", 21, TEXT, 0, nil, true); P_:Gap(32)
+  M.Rows(P_, board.scope == "route" and not k and {} or Z.List(board.c, (ground and "g" or "") .. board.scope, board.with, k), board.c, board.scope, most, board.scope == "route" and not k and "Take a flight and play: each route has a list of its own." or nil)
 end
 M.pages.home = { n = "Games", ic = "play",
   build = function(f)
@@ -249,7 +276,12 @@ M.pages.home = { n = "Games", ic = "play",
     f.side = M.Box(f, 448, HEIGHT - HEAD - 48, .086, .114, .153, 1); f.side:SetPoint("TOPRIGHT", -24, -24)
     f.l, f.m = M.List(f.side, 20, -20, 408, 1.08), M.List(f.side, 20, -572, 408, 1.08)
   end,
-  open = function(f) if Z.Route() then board.scope = "route" elseif board.scope == "route" and not db().last then board.scope = "all" end M.Draw() end,
+  open = function(f)
+    board.air = Z.Air()
+    if Z.Route() then board.scope = "route" elseif board.air and board.scope == "route" then board.scope = "day" end
+    if not board.own then board.with = Z.With() end
+    M.Draw()
+  end,
   draw = function(f)
     local w = M.Word and M.Word()
     if w then
@@ -260,14 +292,14 @@ M.pages.home = { n = "Games", ic = "play",
       T.SetButton(f.play, w.done and "Look" or "Play", function() M.Go("word") end, { main = not w.done, size = 20 })
     end
     for n, g in ipairs(M.LIST) do M.Say(f.tiles[n].s, best(g)) end
-    M.Say(f.f1, F.fly and "Your score counts the moment you land. An unfinished sudoku or word search waits for your next flight." or "On a flight, each route has a high score list of its own. You can play anywhere else too.")
+    M.Say(f.f1, F.fly and "Your score counts the moment you land. An unfinished sudoku or word search waits for your next flight." or "On the ground your scores have lists of their own. Each flight route has a list of its own.")
     local P_ = f.l
     P_:Begin(); P_:Head("High scores"); lists(P_, 5); P_:End()
     local m = f.m
     m:Begin()
     m:Note("With others who have Welcome Mat:")
-    m:Choice(nil, WITH, board.with, function(v) board.with = v; M.Draw() end)
-    m:Buttons({ { "Flight by flight", function() M.Go("routes") end, { icon = "cup", size = 17 } } }, 1, 40)
+    m:Choice(nil, WITH, board.with, function(v) board.with, board.own = v, true; M.Draw() end)
+    m:Buttons({ { "Flight by flight", function() M.Go("routes") end, { icon = "cup", size = 17 } }, { "Settings", function() M.Go("set") end, { icon = "hammer", size = 17 } } }, 2, 40)
     m:End()
   end }
 
@@ -301,7 +333,7 @@ M.pages.routes = { n = "High scores, flight by flight", ic = "cup",
     if #l > PER then a:Buttons({ { "Before", function() from = from - PER; M.Draw() end, { off = from <= 1 } }, { "More", function() from = from + PER; M.Draw() end, { off = from + PER > #l } } }, 2, 36) end
     a:End()
     b:Begin(); b:Head(pick and Z.RouteName(pick) or "High scores")
-    b:Choice(nil, WITH, board.with, function(v) board.with = v; M.Draw() end)
+    b:Choice(nil, WITH, board.with, function(v) board.with, board.own = v, true; M.Draw() end)
     M.Rows(b, pick and Z.List(board.c, "route", board.with, pick) or {}, board.c, "route", 10)
     if #db().lost > 0 then
       b:Head("Taken from you")
@@ -371,16 +403,77 @@ def.draw = function(p, d)
   end
   return p.o.w, y + 92 + (p.panel and 18 or 0)
 end
-W.Setup.x.OWN.memory = function(P_, m)
+local function settings(P_, changed, side)          -- side = a second column for those left out, with room for 12
   local g = db()
-  local function set(k) return function(v) g[k] = v; W.Setup.x.changed() end end
-  P_:Note((m.d == "head" and "As a headline it only tells you about them: choose Small tile or In full to play from here." or "Press a game to play it.") .. " /wmat games opens them without a screen.")
+  local function set(k) return function(v) g[k] = v; changed() end end
   P_:Check("Share my high scores with guild, group and Battle.net friends", g.share, set("share"))
   P_:Note("Sent are your character's name and class, the game, the route and the score. Never in a fight.")
   P_:Check("Tell me when somebody takes my route", g.toast, set("toast"))
-  local any
-  for id, n in pairs(g.hide) do
-    if not any then P_:Label("Left out of the lists", 16, DIM); P_:Gap(26); any = true end
-    P_:Row(Safe(n):match("^%S+") or "?", function() end, function() Z.Hide(id, false); W.Setup.x.changed() end)
-  end
+  local b = W.db.play
+  P_:Check("Show the games button while I play", b.on, function(v) b.on = v; M.PlayButton(); changed() end)
+  P_:Note("It opens the games wherever you are, while you wait for a raid for example. Drag it where you want it. It is gone during a fight.")
+  P_:Choice("What it looks like", { { "both", "Icon and word" }, { "icon", "Only an icon" }, { "hover", "Under the mouse" } }, b.look, function(v) b.look = v; M.PlayButton(); changed() end)
+  local l = {}
+  for id, n in pairs(g.hide) do l[#l + 1] = { id, Safe(n):match("^%S+") or "?" } end
+  if #l == 0 then return end
+  table.sort(l, function(x, y) if x[2] ~= y[2] then return x[2] < y[2] end return x[1] < y[1] end)
+  local Q_ = side or P_
+  Q_:Label("Left out of the lists", 16, DIM); Q_:Gap(26)
+  for i, x in ipairs(l) do if not side or i <= 12 then Q_:Row(x[2], function() end, function() Z.Hide(x[1], false); changed() end) end end
+  if side and #l > 12 then Q_:Note(#l - 12 .. " more: press the X of one to see the next.") end
 end
+W.Setup.x.OWN.memory = function(P_, m)
+  P_:Note((m.d == "head" and "As a headline it only tells you about them: choose Small tile or In full to play from here." or "Press a game to play it.") .. " /wmat games opens them without a screen.")
+  settings(P_, W.Setup.x.changed)
+end
+M.pages.set = { n = "Settings of the games", ic = "hammer",
+  build = function(f) f.l, f.r = M.List(f, 40, -30, 760, 1.25), M.List(f, 880, -30, 620, 1.25) end,
+  open = function() M.Draw() end,
+  draw = function(f) f.l:Begin(); f.r:Begin(); settings(f.l, M.Draw, f.r); f.l:End(); f.r:End() end }
+
+-- ------------------------------------------------------------------ the button while you play (user 2026-12-29: "Add onscreen widget to
+-- put open the games menu while you play so if I'm waiting for people in a raid"): made like the scene button
+local btn
+local function paint(over)
+  local r, g, b = T.Hex(L.Accent(W.Look().login))
+  T.Paint(btn, .03, .045, .065, over and .95 or .78, 0, true, r, g, b, over and 1 or .6)
+  btn.i:SetVertexColor(r, g, b)
+  btn:SetAlpha(W.db.play.look == "hover" and not over and 0 or 1)
+end
+function M.PlayButton()
+  local b = W.db.play
+  if not W.Has({ "both", "icon", "hover" }, b.look) then b.look = "both" end
+  if not b.on or W.InCombat() then if btn then btn:Hide() end return end
+  if not btn then
+    btn = CreateFrame("Button", "WelcomeMatPlay", UIParent)
+    btn:SetFrameStrata("MEDIUM"); btn:SetMovable(true); btn:SetClampedToScreen(true)
+    btn:RegisterForClicks("LeftButtonUp", "RightButtonUp"); btn:RegisterForDrag("LeftButton")
+    btn.i = btn:CreateTexture(nil, "ARTWORK"); btn.i:SetTexture(T.Icon("play")); btn.i:SetSize(18, 18)
+    btn.t = T.Text(btn, 15, "b", true); btn.t:SetPoint("LEFT", 36, 0); btn.t:SetJustifyV("MIDDLE")
+    btn:SetScript("OnClick", function(_, m)
+      GameTooltip:Hide()
+      if m == "RightButton" then M.Open("set") elseif M.Showing() then M.Close() else M.Open() end
+    end)
+    btn:SetScript("OnEnter", function(s)
+      paint(true)
+      GameTooltip:SetOwner(s, "ANCHOR_RIGHT"); GameTooltip:AddLine("Welcome Mat games", 1, 1, 1); GameTooltip:AddLine("Click: open or close them. Drag: move this button.", .8, .8, .8); GameTooltip:AddLine("Right-click: settings, or turn this button off", .8, .8, .8); GameTooltip:Show()
+    end)
+    btn:SetScript("OnLeave", function() paint(false); GameTooltip:Hide() end)
+    btn:SetScript("OnDragStart", function(s) s:StartMoving() end)
+    btn:SetScript("OnHide", function(s) s:StopMovingOrSizing() end)
+    btn:SetScript("OnDragStop", function(s) s:StopMovingOrSizing(); local x, y = s:GetLeft(), s:GetBottom(); if x and y then b.x, b.y = math.floor(x + .5), math.floor(y + .5) end M.PlayButton() end)
+  end
+  M.Say(btn.t, "Games"); btn.t:SetShown(b.look ~= "icon")
+  btn.i:ClearAllPoints(); if b.look == "icon" then btn.i:SetPoint("CENTER") else btn.i:SetPoint("LEFT", 11, 0) end
+  btn:SetSize(b.look == "icon" and 36 or math.ceil(btn.t:GetStringWidth()) + 50, 36)
+  -- (never moved: below the scene button, above it at the bottom of the screen)
+  local s = W.db.button
+  local sx, sy = tonumber(s.x) or 40, tonumber(s.y) or 460
+  btn:ClearAllPoints(); btn:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", tonumber(b.x) or sx, tonumber(b.y) or sy + (sy < 60 and 44 or -44))
+  paint(false)
+  btn:Show()
+end
+W:On("PLAYER_LOGIN", M.PlayButton)
+W:On("PLAYER_ENTERING_WORLD", function() W.After(3, M.PlayButton) end)
+W:On("PLAYER_REGEN_DISABLED", function() if btn then btn:Hide() end end)
+W:On("PLAYER_REGEN_ENABLED", M.PlayButton)

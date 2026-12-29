@@ -17,8 +17,15 @@ local function clockUp(pg, s, dt)          -- the time counts while you look at 
   if pg.said ~= t then pg.said = t; M.Say(pg.time, t) end
 end
 -- begun and finished on one flight: it counts for that route
-local function route(s) local r = Z.Route(); local f = W.Facts.fly; return r and s.route == r and f and s.fly == f.at and r or nil end
-local function mark(s) s.route, s.fly = Z.Route(), W.Facts.fly and W.Facts.fly.at or nil end
+-- -> the route, was it on the ground (or not wholly on one flight)
+local function place(s)
+  local r, f = Z.Route(), W.Facts.fly
+  if not f or not s.fly or s.ground then return nil, true end
+  return s.fly == f.at and s.route == r and r or nil, false            -- (begun on one flight and finished on the next: in the air, no route)
+end
+local function down(s) if not s.done and not Z.Air() then s.ground = true end end      -- (it goes on while you stand on the ground)
+local function add(code, v, s) local r, ground = place(s); return Z.Add(code, v, r, nil, ground) end
+local function mark(s) s.ground, s.route, s.fly = nil, Z.Route(), W.Facts.fly and W.Facts.fly.at or nil end
 
 -- ------------------------------------------------------------------ the word of the day (one for the whole account: you can't guess it twice)
 local GREEN, YELLOW, GREY = { .247, .604, .333 }, { .725, .541, .118 }, { .224, .259, .31 }
@@ -218,7 +225,7 @@ function M.FindTry(a, b)
   for w, p in pairs(s.pos) do
     if not s.f[w] and (p[1] == a and p[2] == b or p[1] == b and p[2] == a) then
       s.f[w] = true
-      if found(s) == 8 and not s.done then s.done = true; s.new = Z.Add("f", math.max(1, math.floor(s.secs + .5)), route(s)); s.new = s.new.no and "Too long for the list" or s.new.all and "Your best time" or s.new.route and "Your best on this route" or nil end
+      if found(s) == 8 and not s.done then s.done = true; s.new = add("f", math.max(1, math.floor(s.secs + .5)), s); s.new = s.new.no and "Too long for the list" or s.new.all and "Your best time" or s.new.route and "Your best on this route" or nil end
       return w
     end
   end
@@ -262,6 +269,7 @@ M.pages.find = {
   end,
   step = function(f, dt)
     local s = findNow()
+    down(s)
     if not s.done then clockUp(f, s, dt) end
     if f.drag then local i = under(f); if i ~= f.to then f.to = i; M.Draw() end end
   end,
@@ -287,10 +295,7 @@ M.pages.find = {
     l:Gap(4)
     l:Note("Drag over a word, or press its first letter and then its last. Words go across, down, slanting and backwards.")
     l:Buttons({ { s.done and "Play again" or "Other words", function() findNew(); f.said = nil; clockUp(f, findNow(), 0); f.a = nil; M.Draw() end, { main = s.done, size = 18 } } }, 3, 44)
-    local r = Z.Route()
-    l:Head(r and "This flight" or "Best times")
-    if r then l:Note(Z.RouteName(r) .. ". Counts when you begin and finish it in the air.") end
-    M.Rows(l, Z.List("f", r and "route" or "all", "guild", r), "f", r and "route" or "all", 5)
+    M.Here(l, "f", "all", 5, "Counts when you begin and finish it in the air.")
     l:End()
   end }
 
@@ -426,16 +431,14 @@ M.pages.mem = {
       T.SetButton(b, "", function() E.Card(i); M.Draw() end, { icon = up and g.l[i] or nil, on = g.found[i] and true or false })
       if up then b.i:SetSize(88, 88) end
     end
-    if g.n == 6 and not g.done then g.done = true; g.new = Z.Add("m", g.tries, route(g)) end
+    if g.tries > 0 and g.n < 6 then down(g) end
+    if g.n == 6 and not g.done then g.done = true; g.new = add("m", g.tries, g) end
     local l = f.l
     l:Begin()
     l:Head(g.n == 6 and ("All 6 pairs in %d tries"):format(g.tries) .. (g.new and (g.new.all and ". Your best" or g.new.route and ". Your best on this route") or "") or ("%d of 6 pairs, %s"):format(g.n, g.tries == 1 and "1 try" or g.tries .. " tries"))
     l:Note("Turn two cards over. The same picture twice is a pair.")
     l:Buttons({ { "New game", function() E.Deal(); mark(E.Game()); M.Draw() end, { main = g.n == 6, size = 18 } } }, 2, 44)
-    local r = Z.Route()
-    l:Head(r and "This flight" or "Fewest tries")
-    if r then l:Note(Z.RouteName(r)) end
-    M.Rows(l, Z.List("m", r and "route" or "all", "guild", r), "m", r and "route" or "all", 8)
+    M.Here(l, "m", "all", 8)
     l:End()
   end }
 W:On("WM_DATA", function() if M.Showing() == "mem" then M.Draw() end end)

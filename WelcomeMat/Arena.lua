@@ -32,18 +32,16 @@ local function arena(g)
   end
   local function scores()
     list:Begin()
-    local r = Z.Route()
-    list:Head(r and "This flight" or "Today"); if r then list:Note(Z.RouteName(r)) end
-    M.Rows(list, Z.List(def.c, r and "route" or "day", "guild", r), def.c, r and "route" or "day", 5, r and "Nobody has a score on this route yet." or "Nobody has played today.")
+    M.Here(list, def.c, "day", 5)
     list:End()
   end
   local function over(text)
     local v = g.points(st)
     st.on = false
-    local new = Z.Add(def.c, v, st.route)
+    local new = Z.Add(def.c, v, st.route, nil, not st.air)
     said()
     M.Say(cover.a, text); M.Say(cover.b, def.fmt(v))
-    M.Say(cover.c, new.all and "Your best ever" or new.route and "Your best on this route" or new.day and "Your best today" or "")
+    M.Say(cover.c, new.all and (st.air and "Your best ever in the air" or "Your best ever on the ground") or new.route and "Your best on this route" or new.day and "Your best today" or "")
     cover.b:Show(); cover.how:Hide(); cover:Show()
     g.choice(cover.l, st)
     T.SetButton(cover.go, "Play again", function() pg.start() end, { main = true, size = 24 })
@@ -52,7 +50,7 @@ local function arena(g)
   function pg.start()
     local l = M.Left()
     st.left = l and W.Clamp(l, 10, ROUND) or ROUND
-    st.time, st.dead, st.on, st.route, st.t = 0, false, true, Z.Route(), 0
+    st.time, st.dead, st.on, st.route, st.air, st.t = 0, false, true, Z.Route(), Z.Air(), 0
     st.names = Z.Names(g.place - 1, W.Screen.sc and W.Screen.sc.hide)
     table.insert(st.names, 1, "You")
     st.mx, st.my = 1, 0
@@ -120,7 +118,7 @@ local function arena(g)
   pg.key = function(_, key) if (key == "SPACE" or key == "ENTER") and not st.on then pg.start() return true end return key == "SPACE" end
   -- (going away or landing in the middle of a round: what you have counts)
   pg.close = function() if st.on then over("Stopped") end end
-  pg.land = function() if st.on then over("You have landed") end end
+  pg.land = function() if st.on and st.air then over("You have landed") end end
   return pg
 end
 -- which of several looks: { { value, text, off } ... }
@@ -138,7 +136,7 @@ end
 local SIZE, GAP, FOOD, BORN = 1900, 11, 300, 14
 local SKIN = { { "", "Sky blue", 0 }, { "murloc", "Murloc", 1500, { .36, .78, .5 }, { .95, .62, .3 } }, { "silithid", "Silithid", 3000, { .56, .36, .78 }, { .86, .74, .34 } }, { "onyxia", "Onyxia", 6000, { .3, .22, .27 }, { .78, .2, .2 } } }
 local BIT = { { 1, .84, .42 }, { .5, .86, .54 }, { 1, .62, .36 }, { .56, .77, 1 } }
-local function skin() local e, id = Z.Me(), db().skin; for _, s in ipairs(SKIN) do if s[1] == id and s[3] <= (e and e.a.w or 0) then return s end end return SKIN[1] end
+local function skin() local top, id = Z.Top("w") or 0, db().skin; for _, s in ipairs(SKIN) do if s[1] == id and s[3] <= top then return s end end return SKIN[1] end
 local function bit(st, x, y, v)
   local f = table.remove(st.spare)
   if not f then f = { t = M.Tex(st.world, "ARTWORK", -8, ART .. "bit") } end
@@ -172,8 +170,7 @@ arena({ id = "worm", size = SIZE, place = 7, lost = "You ran into somebody",
     for i = 1, 7 do st.w[i] = { i = i, px = {}, py = {}, seg = {}, eye = {}, r = 11 } end
   end,
   choice = function(P, st)
-    local e = Z.Me()
-    local top, l, nxt = e and e.a.w or 0, {}, nil
+    local top, l, nxt = Z.Top("w") or 0, {}, nil
     for i, s in ipairs(SKIN) do local no = top < s[3]; l[i] = { s[1], no and s[2] .. ", " .. M.Comma(s[3]) or s[2], no } end
     choice(P, "Your skin", l, skin()[1], function(v) db().skin = v; M.pages.worm.look() end)
   end,

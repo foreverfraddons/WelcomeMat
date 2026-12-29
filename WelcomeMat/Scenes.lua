@@ -291,7 +291,7 @@ function C.Button()
     end)
     btn:SetScript("OnLeave", function() paint(false); GameTooltip:Hide() end)
     btn:SetScript("OnDragStart", function(s) if menu then menu:Hide() end s:StartMoving() end)
-    btn:SetScript("OnDragStop", function(s) s:StopMovingOrSizing(); local x, y = s:GetLeft(), s:GetBottom(); if x and y then W.db.button.x, W.db.button.y = math.floor(x + .5), math.floor(y + .5) end C.Button() end)
+    btn:SetScript("OnDragStop", function(s) s:StopMovingOrSizing(); local x, y = s:GetLeft(), s:GetBottom(); if x and y then W.db.button.x, W.db.button.y = math.floor(x + .5), math.floor(y + .5) end C.Button(); if W.Games then W.Games.PlayButton() end end)
   end
   btn.t:SetText(""); btn.t:SetText("Scenes"); btn.t:SetShown(b.look ~= "icon")
   btn.i:ClearAllPoints(); if b.look == "icon" then btn.i:SetPoint("CENTER") else btn.i:SetPoint("LEFT", 11, 0) end
