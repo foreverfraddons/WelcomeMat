@@ -5,8 +5,9 @@
 An addon for **World of Warcraft: Forever**: a welcome screen when you log in, an AFK screen when you're away, and scenes for a flight, a new level, logging out, a break and a group photo, drawn over the live game.
 
 ## What it does
-- **Build your own:** 67 pieces (clock, next quest, durability, mail, bags, gold, level, professions, goals, a timer, your own pictures, guild, friends, your group, whispers, raid countdown, a memory game, notes to your other characters, your own to-do list and more). Drag them out of the menu to where you want them, as a small tile, a headline or in full.
+- **Build your own:** 67 pieces (clock, next quest, durability, mail, bags, gold, level, professions, goals, a timer, your own pictures, guild, friends, your group, whispers, raid countdown, six minigames, notes to your other characters, your own to-do list and more). Drag them out of the menu to where you want them, as a small tile, a headline or in full.
 - **On a flight:** where you are going, a line that shows how far you are, when you land and what waits there.
+- **Six minigames for the wait:** Sandworm (eat, grow, cut the others off), Sinkhole (swallow a whole town), a Word of the Day from Azeroth, word search, sudoku and memory. Every flight route has a high score list of its own, shared with guild, group and Battle.net friends who have Welcome Mat. You can turn the sharing off.
 - **A new level:** a big number with rings, rays and embers, what you gained, what is new for you, and what you can do now. It waits until you are out of the fight. Turn it off, or choose when: every level, every few levels, from a level you choose, only at 60, or your own list.
 - **Good night:** what you did, while the game logs you out.
 - **A break:** a big countdown for a stream or a pause (`/wmat break 10`), with names, gold and mail hidden.
@@ -30,6 +31,7 @@ An addon for **World of Warcraft: Forever**: a welcome screen when you log in, a
 - `/wmat` or `/welcomemat` - build your screens. Hold **Space** there to hide the menu.
 - `/wmat login`, `/wmat afk` - look at them
 - `/wmat break 10` - a break of 10 minutes; `/wmat break off` ends it
+- `/wmat games` - the minigames, with or without a screen
 - `/wmat photo` - the group photo
 - `/wmat flight`, `/wmat level`, `/wmat night` - look at those scenes
 - `/wmat level off`, `on`, `every`, `every 10`, `every 10 from 20`, `60` or `20 40 60` - when the level up screen opens

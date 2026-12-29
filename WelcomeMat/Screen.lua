@@ -76,9 +76,11 @@ local function clear(m, get, set, w, i)
   if not ok then return end
   local plain = W.Plain(a)
   if plain == 0 then return end
+  if plain and i == 1 then w.asked = nil end
   if plain or w[i] == nil then w[i] = a end          -- (a hidden value is only taken once: after that it may be our own 0)
   pcall(m[set], m, 0)
 end
+local ours = false                -- we set it ourselves just now (see nameplates)
 local function hideModels(on)
   if on then
     for m in pairs(models) do
@@ -91,7 +93,9 @@ local function hideModels(on)
     end
     return
   end
+  ours = true
   for m, w in pairs(was) do
+    if w.asked then w[1] = nil; pcall(m.SetAlpha, m, w.ask) end
     for i, k in ipairs({ "Alpha", "ModelAlpha" }) do
       if w[i] ~= nil then
         local ok, a = pcall(m["Get" .. k], m)
@@ -100,8 +104,54 @@ local function hideModels(on)
       end
     end
   end
-  was = {}
+  was, ours = {}, false
 end
+-- nameplates (user 2026-12-27: a plate on his AFK screen; 2026-12-29: "yes nameplates"): they are no part of the interface. The game sets
+-- the plate itself again and again, so what hangs on it is made invisible: the game's own bars and those of another addon. (Never by the
+-- game's settings: those can't be put back once a fight has begun.)
+local plates, look = {}, 0
+local function part(f, deep)
+  if f.IsForbidden and f:IsForbidden() then return end
+  if deep == 0 then plates[f] = true
+  else
+    local ok, own = pcall(f.IsIgnoringParentAlpha or error, f)
+    if ok and W.Plain(own) then plates[f] = true
+    elseif f.IsObjectType then local good, m = pcall(f.IsObjectType, f, "Model"); if good and m then plates[f] = true end end
+  end
+  if f.GetRegions then for _, r in ipairs({ f:GetRegions() }) do local ok, own = pcall(r.IsIgnoringParentAlpha or error, r); if ok and W.Plain(own) then plates[r] = true end end end
+  if deep < 4 and f.GetChildren then for _, c in ipairs({ f:GetChildren() }) do part(c, deep + 1) end end
+end
+-- (a plate goes from one creature to the next while it can't be seen: what its addon asks for meanwhile, a 0 as well, is what it gets back)
+local hooked = setmetatable({}, { __mode = "k" })
+local function hidePlates()
+  ours = true
+  for f in pairs(plates) do
+    local w = was[f] or {}
+    was[f] = w
+    if not hooked[f] and hooksecurefunc then
+      hooked[f] = true
+      pcall(hooksecurefunc, f, "SetAlpha", function(s, a) local o = was[s]; if o and not ours then o.ask, o.asked = a, true end end)
+    end
+    clear(f, "GetAlpha", "SetAlpha", w, 1)
+    if f.GetModelAlpha then clear(f, "GetModelAlpha", "SetModelAlpha", w, 2) end
+  end
+  ours = false
+end
+local function stepPlates(dt)
+  look = look - dt
+  if look <= 0 then
+    look, plates = 1, {}
+    local ok, l = pcall(C_NamePlate and C_NamePlate.GetNamePlates or error)
+    for _, b in ipairs(ok and type(l) == "table" and l or {}) do
+      if not (b.IsForbidden and b:IsForbidden()) then
+        for _, c in ipairs({ b:GetChildren() }) do W.Try(part, c, 0) end
+        for _, c in ipairs({ b:GetRegions() }) do if not (c.IsForbidden and c:IsForbidden()) then plates[c] = true end end
+      end
+    end
+  end
+  hidePlates()
+end
+W:On("NAME_PLATE_UNIT_ADDED", function() look = 0 end)          -- (somebody walks up: looked at again in the next moment)
 local function stepModels(dt)
   if rest > 0 then rest = rest - dt elseif find(300, 2) then rest = 5 end
   hideModels(true)
@@ -112,6 +162,7 @@ local function hideUI(on)
     if not S.uiAlpha then
       S.uiAlpha = UIParent:GetAlpha() or 1
       at = nil; rest = find(200000, 60) and 5 or 0     -- (what isn't reached now is found in the next moments)
+      look = 0; stepPlates(0)
       hideModels(true)                             -- (before the rest: some addons follow the interface by themselves)
     end
     UIParent:SetAlpha(0)
@@ -124,23 +175,24 @@ S.HideUI = hideUI
 local LAZY = { LSHIFT = 1, RSHIFT = 1, LCTRL = 1, RCTRL = 1, LALT = 1, RALT = 1, LMETA = 1, RMETA = 1, PRINTSCREEN = 1, UNKNOWN = 1 }
 S.fast = { clock = true, away = true, raid = true, arrow = true }       -- (said again every second)
 local fast, slow, roster = 0, 0, 0
+local function playing() return W.Games and W.Games.Showing() end       -- (a game in the middle of the screen: it waits)
 local function step(_, dt)
   if not (open or W.Setup.on) then return end
   W.Scene.Step(dt)
   fast, slow, roster = fast + dt, slow + dt, roster + dt
   if fast >= 1 then fast = 0; if not (W.Setup.on and W.Setup.Busy()) then stage:Refresh(S.fast) end end
   if S.uiAlpha and fast == 0 then hideMap(true) end
-  if S.uiAlpha then stepModels(dt) end
+  if S.uiAlpha then stepModels(dt); stepPlates(dt) end
   if slow >= 10 then slow = 0; if not (W.Setup.on and W.Setup.Busy()) then stage:Refresh() end end
   if roster >= 60 then roster = 0; if stage.pieces.guild and C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) end end
   stage:Step(dt)                               -- (after what they say: that puts them back in their place)
   if open then
     if root.hint.t then root.hint.t = root.hint.t - dt; root.hint:SetAlpha(W.Clamp(root.hint.t, 0, 1) * .8); if root.hint.t <= 0 then root.hint.t = nil end end
     local n, every = open.q.pages or 1, open.q.sc.turn
-    if n > 1 and every > 0 and GetTime() - (stage.turned or 0) >= math.max(4, every) and not (stage.pop and stage.pop:IsShown()) then stage:Turn(stage.page % n + 1) end
+    if n > 1 and every > 0 and GetTime() - (stage.turned or 0) >= math.max(4, every) and not (stage.pop and stage.pop:IsShown()) and not playing() then stage:Turn(stage.page % n + 1) end
     if open.q.fade and open.how ~= "preview" then
       -- (closes by itself - not while the mouse is on a piece)
-      local over = stage.pop and stage.pop:IsShown()
+      local over = stage.pop and stage.pop:IsShown() or playing()
       for _, p in pairs(stage.pieces) do if p:IsShown() and p.m and p.m.d ~= "head" and p:IsMouseOver() then over = true end end
       open.left = over and math.max(open.left, 6) or open.left - dt
       if open.left < 1.5 then root:SetAlpha(W.Clamp(open.left / 1.5, 0, 1)) else root:SetAlpha(1) end
@@ -222,6 +274,7 @@ function S.Open(which, how, since)
   if W.Setup.on then how = "preview" end                       -- (typed in the setup: it comes back afterwards)
   if how ~= "preview" and UnitIsDeadOrGhost and W.Plain(UnitIsDeadOrGhost("player")) then return false end      -- (you need its buttons)
   if open then S.Close("again") end
+  S.back = nil
   local q = how ~= "preview" and pick(which) or W.ScreenOf(which)
   if not q then return false end
   S.Build()
@@ -295,10 +348,15 @@ local function afk()
   if type(on) ~= "boolean" or on == S.afk then return end
   S.afk = on
   if on then
-    if open and open.which ~= "login" or W.Setup.on or W.Scenes and W.Scenes.Resumes() then return end                  -- (a flight, a break: that one stays)
+    if open and open.which ~= "login" or W.Setup.on or playing() or W.Scenes and W.Scenes.Resumes() then return end                  -- (a flight, a break: that one stays)
     local q = W.ScreenOf("afk")
     if q.sc.on and not (IsInInstance and select(2, IsInInstance()) == "pvp") then S.Open("afk") end
-  elseif open and open.which == "afk" and open.how ~= "preview" and open.q.sc.exit ~= "btn" and GetTime() > (S.own or 0) then S.Close("back") end
+  elseif open and open.which == "afk" and open.how ~= "preview" and open.q.sc.exit ~= "btn" and GetTime() > (S.own or 0) then if playing() then S.back = true else S.Close("back") end end
+end
+-- a game was closed: back from being away meanwhile, or away while you played without a screen
+function S.AfterGames()
+  if S.back then S.back = nil; if open and open.which == "afk" and not S.afk then S.Close("back") end end
+  if S.afk and not open then W.After(.6, function() if not open and not playing() then S.Away() end end) end
 end
 S.Away = function() if S.afk then S.afk = nil; afk() end end          -- (still away after a scene of its own closed)
 W:On("PLAYER_FLAGS_CHANGED", function(unit) if unit == "player" then afk() end end)
@@ -315,6 +373,7 @@ for _, e in ipairs({ "READY_CHECK", "PARTY_INVITE_REQUEST", "TRADE_SHOW", "DUEL_
     end
     if open then S.Close(e == "PLAYER_LEAVING_WORLD" and "world" or "game") end
     if W.Setup.on and e ~= "START_LOOT_ROLL" then W.Setup.Close() end
+    if W.Games then W.Games.Close("game") end
   end)
 end
 W:On("PLAYER_LOGOUT", function() hideUI(false) end)

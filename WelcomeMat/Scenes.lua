@@ -68,7 +68,7 @@ local due, calm = nil, 0
 local BUSY = { "LootFrame", "GossipFrame", "QuestFrame", "MerchantFrame", "MailFrame", "TradeFrame", "ClassTrainerFrame", "AuctionHouseFrame", "AuctionFrame", "BankFrame", "TaxiFrame", "FlightMapFrame", "WorldMapFrame", "CharacterFrame", "SpellBookFrame", "PlayerSpellsFrame", "PlayerTalentFrame", "ClassTalentFrame", "QuestLogFrame", "ProfessionsFrame", "TradeSkillFrame", "CraftFrame",
   "FriendsFrame", "CommunitiesFrame", "GuildFrame", "GameMenuFrame", "SettingsPanel", "AddonList", "MacroFrame", "EncounterJournal", "PVEFrame", "InspectFrame", "ItemTextFrame", "PetitionFrame", "StaticPopup1", "ContainerFrameCombinedBags", "ContainerFrame1" }
 local function free()
-  if W.InCombat() or S.Showing() or W.Setup.on or call(UnitIsDeadOrGhost, "player") or W.Scene.Carried() then return false end
+  if W.InCombat() or S.Showing() or W.Setup.on or W.Games and W.Games.Showing() or call(UnitIsDeadOrGhost, "player") or W.Scene.Carried() then return false end
   local sp = call(GetUnitSpeed, "player")
   if type(sp) == "number" and sp > 0 or call(GetCurrentKeyBoardFocus) then return false end
   for _, n in ipairs(BUSY) do local f = _G[n]; if type(f) == "table" and f.IsShown and call(f.IsShown, f) then return false end end

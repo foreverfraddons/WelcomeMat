@@ -4,12 +4,13 @@
 --   Layouts  every piece's options, ready-made screens     Share   codes to copy and paste     Theme   fonts and controls
 --   Log      what happened (whispers, sales, sessions)     Data    what each piece says         Scene   camera, pose, music
 --   Pieces   drawing them     Screen   opening and closing, the watermark     Setup   building your own     Host   button, Command Center
+--   Games    the minigames: the piece, the window, the lists     Scores   who has what, telling each other     Arena   Sandworm, Sinkhole     Puzzles   word of the day, word search, sudoku, memory     Words   their words and numbers
 --   Facts    ForeverDB, levels, flights, days     Extra   the pieces since 0.2     Scenes   flight, level up, good night, break, the scene button     Tools   rules, pages, camera shots, guide lines, styles
 local ADDON, W = ...
 _G.WelcomeMat = W
 W.name = ADDON or "WelcomeMat"
-W.version = "0.2.3"
-W.REV = 13
+W.version = "0.3.0"
+W.REV = 14
 W.DIR = "Interface\\AddOns\\" .. W.name .. "\\"
 W.MEDIA = W.DIR .. "Media\\"
 if _G.CommandCenter and _G.CommandCenter.ModuleRev then pcall(_G.CommandCenter.ModuleRev, _G.CommandCenter, "WelcomeMat", W.REV) end

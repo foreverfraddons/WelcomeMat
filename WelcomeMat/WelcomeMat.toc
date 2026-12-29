@@ -1,8 +1,8 @@
 ## Interface: 16001, 120007
 ## Title: |cff5aa9ffWelcome Mat|r
-## Notes: Screens over the live game: when you log in, when you're away, on a flight, at a new level, when you log out, for a break and for a group photo. Build your own from 67 pieces, share it with friends, add your music and your own watermark.
+## Notes: Screens over the live game: when you log in, when you're away, on a flight, at a new level, when you log out, for a break and for a group photo. Build your own from 67 pieces, share it with friends, add your music and your own watermark. With six minigames for the wait, and high scores for every flight.
 ## Author: Fatedfr
-## Version: 0.2.3
+## Version: 0.3.0
 ## X-License: All Rights Reserved
 ## IconTexture: Interface\AddOns\WelcomeMat\Media\icon
 ## SavedVariables: WelcomeMatDB
@@ -24,4 +24,9 @@ Screen.lua
 Setup.lua
 Scenes.lua
 Tools.lua
+Words.lua
+Scores.lua
+Games.lua
+Arena.lua
+Puzzles.lua
 Host.lua

@@ -451,6 +451,7 @@ function E.Card(i)
   end
 end
 function E.Game() return game end
+E.Deal = deal
 function G.memory()
   if not game then deal() end
   return { title = "Memory", v = game.n == 6 and "All pairs found" or "Find the pairs", tv = game.n .. "/6", tl = "Memory" }
@@ -606,7 +607,7 @@ function G.wait(o, x)
   local n = tonumber(chat.tv) or 0
   if E.playing and not game then deal() end
   return { title = "While you wait", v = n > 0 and plural(n, "whisper") or "Nothing new", c = n > 0 and WARN, tv = tostring(n), tl = "Whispers", rows = { { "To do", todo.tv .. " left" }, { "Bags", bags.v } },
-    btns = { { "Answer", D.Leave(function() local w = W.Log.whispers[1]; if w then D.Whisper(w.who, w.bn and w.who) end end), off = #W.Log.whispers == 0 }, { "Memory", function() E.playing = true end } } }
+    btns = { { "Answer", D.Leave(function() local w = W.Log.whispers[1]; if w then D.Whisper(w.who, w.bn and w.who) end end), off = #W.Log.whispers == 0 }, { W.Games and "Games" or "Memory", function() if W.Games then W.Games.Open() else E.playing = true end end } } }
 end
 L.PIECES.wait.draw = function(p, d)
   if not E.playing then return K.full(p, d) end
@@ -727,6 +728,7 @@ local function chatTo(ch, t)
   W.Screen.OwnDoing()
   return pcall(f, t, ch)
 end
+E.Say = chatTo
 function E.TellGuild(lvl) return call(IsInGuild) and chatTo("GUILD", ("I just reached level %d!"):format(lvl)) and true or false end
 -- a picture without the buttons on it
 function E.Picture()
