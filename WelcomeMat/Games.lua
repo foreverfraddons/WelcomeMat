@@ -127,6 +127,7 @@ local function step(_, dt)
   local pg = M.pages[at]
   if pg and pg.step then W.Try(pg.step, pg.f, dt) end
 end
+local movable
 local function build()
   win = CreateFrame("Frame", "WelcomeMatGames", nil)
   M.win = win
@@ -139,20 +140,87 @@ local function build()
   win.x = M.Button(h, 96, 42, "Close", function() M.Close() end); win.x:SetPoint("RIGHT", -24, 0)
   win.back = M.Button(h, 120, 42, "All games", function() M.Go("home") end); win.back:SetPoint("RIGHT", win.x, "LEFT", -10, 0)
   win.land = M.Text(h, 22, false, GOLD); win.land:SetPoint("RIGHT", win.back, "LEFT", -22, 0); win.land:SetJustifyV("MIDDLE"); win.land:SetWordWrap(false)
+  movable(h)
   win:SetScript("OnUpdate", step)
   win:SetScript("OnKeyDown", keyDown)
-  win:SetScript("OnHide", function() local pg = M.pages[at]; if pg and pg.close then W.Try(pg.close, pg.f) end end)
+  win:SetScript("OnHide", function() W.Try(win.still); local pg = M.pages[at]; if pg and pg.close then W.Try(pg.close, pg.f) end end)
 end
+-- its place and size (user 2026-12-29: "window should be moveable/resizeable"): W.db.play.win = { x, y = its middle, as a part of the
+-- screen, z = how large, 1 = as made }; nil = in the middle
+local LEAST, LARGEST = .45, 1.6
+local function screen() local e = UIParent:GetEffectiveScale() or 1; return (UIParent:GetWidth() or 1920) * e, (UIParent:GetHeight() or 1080) * e end
+local function saved()
+  local p = W.db.play.win
+  if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" and type(p.z) == "number" and p.x == p.x and p.y == p.y and p.z == p.z then return p end
+end
+local whole                               -- its scale at size 1
 local function size()
   S.Scale(win)
-  local w = (UIParent:GetWidth() or 1920) * (UIParent:GetEffectiveScale() or 1) / win:GetEffectiveScale()
+  local sw, sh = screen()
+  local w = sw / win:GetEffectiveScale()
   if w < WIDTH + 40 then win:SetScale(win:GetScale() * w / (WIDTH + 40)) end          -- (a narrow screen)
+  whole = win:GetScale()
+  local p = saved()
+  win:ClearAllPoints()
+  if not p then win:SetPoint("CENTER", UIParent, "CENTER") return end
+  win:SetScale(whole * W.Clamp(p.z, LEAST, math.max(1, math.min(LARGEST, sw / (WIDTH * whole), sh / (HEIGHT * whole)))))
+  local e = win:GetEffectiveScale()
+  win:SetPoint("CENTER", UIParent, "BOTTOMLEFT", W.Clamp(p.x, 0, 1) * sw / e, W.Clamp(p.y, 0, 1) * sh / e)
+end
+local function keep()
+  local x, y = win:GetCenter()
+  local e, sw, sh = win:GetEffectiveScale(), screen()
+  if x and y then W.db.play.win = { x = W.Clamp(x * e / sw, 0, 1), y = W.Clamp(y * e / sh, 0, 1), z = win:GetScale() / whole } end
+  size()
+  if at == "set" then M.Draw() end
+end
+function movable(h)
+  win:SetMovable(true); win:SetClampedToScreen(true)
+  if win.SetDontSavePosition then win:SetDontSavePosition(true) end
+  h:EnableMouse(true); h:RegisterForDrag("LeftButton")
+  h:SetScript("OnDragStart", function() win.moving = true; win:StartMoving() end)
+  h:SetScript("OnDragStop", function() if win.moving then win.moving = nil; win:StopMovingOrSizing(); keep() end end)
+  -- the corner: everything in it grows and shrinks together, its top left corner stays where it is
+  local g = CreateFrame("Button", "WelcomeMatGamesCorner", win)
+  win.grip = g
+  g:SetSize(30, 30); g:SetPoint("BOTTOMRIGHT", 0, 0); g:SetFrameLevel(win:GetFrameLevel() + 200)
+  g.d = {}
+  for x = 0, 2 do for y = 0, 2 - x do local d = g:CreateTexture(nil, "OVERLAY"); d:SetTexture(K.DOT); d:SetSize(4, 4); d:SetPoint("BOTTOMRIGHT", -5 - x * 7, 5 + y * 7); g.d[#g.d + 1] = d end end
+  local function light(a) for _, d in ipairs(g.d) do d:SetVertexColor(1, 1, 1, a) end end
+  light(.4)
+  g:SetScript("OnEnter", function(s) light(1); GameTooltip:SetOwner(s, "ANCHOR_LEFT"); GameTooltip:AddLine("Drag to make the window larger or smaller", 1, 1, 1); GameTooltip:AddLine("Drag its top bar to move it", .8, .8, .8); GameTooltip:Show() end)
+  g:SetScript("OnLeave", function() if not g.from then light(.4) end GameTooltip:Hide() end)
+  local function follow()
+    local f = g.from
+    local x, y = GetCursorPosition()
+    local sw, sh = screen()
+    x, y = x - f.dx, y - f.dy
+    -- (never past the edges of the screen)
+    local most = math.min(LARGEST, math.max(LEAST, math.min((sw - f.l) / (WIDTH * f.one), f.t / (HEIGHT * f.one))))
+    local z = W.Clamp(math.max((x - f.l) / (WIDTH * f.one), (f.t - y) / (HEIGHT * f.one)), LEAST, most)
+    win:SetScale(whole * z)
+    local e = win:GetEffectiveScale()
+    win:ClearAllPoints(); win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", f.l / e, f.t / e)
+  end
+  local function done() if g.from then g.from = nil; g:SetScript("OnUpdate", nil); light(g:IsMouseOver() and 1 or .4); keep() end end
+  g:SetScript("OnMouseDown", function(_, b)
+    local l, t, r, u = win:GetLeft(), win:GetTop(), win:GetRight(), win:GetBottom()
+    if b ~= "LeftButton" or not (l and t and r and u) then return end
+    local e = win:GetEffectiveScale()
+    local x, y = GetCursorPosition()
+    g.from = { l = l * e, t = t * e, one = e / win:GetScale() * whole, dx = x - r * e, dy = y - u * e }
+    GameTooltip:Hide()
+    g:SetScript("OnUpdate", function() W.Try(follow) end)
+  end)
+  g:SetScript("OnMouseUp", done)
+  win.still = function() if win.moving then win.moving = nil; win:StopMovingOrSizing(); keep() end done() end          -- (closed while you held it)
 end
 -- another page of it
 function M.Go(id)
   local pg = M.pages[id]
   if not pg or not win then return end
   local old = M.pages[at]
+  if at and at ~= id and at ~= "home" then M.last = at end
   if old and at ~= id then if old.close and win:IsShown() then W.Try(old.close, old.f) end if old.f then old.f:Hide() end end
   at = id
   if not pg.f then
@@ -180,19 +248,24 @@ function M.Open(id)
   win.said = nil
   local pg = at and M.pages[at]
   if pg and pg.f then
-    if win:IsShown() and pg.close then W.Try(pg.close, pg.f) end          -- (a round was going on: what you have counts)
+    if win:IsShown() and pg.close then W.Try(pg.close, pg.f) end          -- (a round was going on: it waits, or what you have counts)
     pg.f:Hide()
+    if win:IsShown() and at ~= "home" then M.last = at end
   end
   at = nil
   Z.Roster()
   win:EnableKeyboard(true); win:SetPropagateKeyboardInput(true)
   win:Show(); land()
+  -- (closed in the middle of a game on the ground: back to that one, it waits there)
+  local l = not id and not Z.Air() and M.last
+  if l and M.pages[l].held and M.pages[l].held() then id = l end
   M.Go(M.pages[id or ""] and id or "home")
   PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_OPEN or 839)
   return true
 end
 function M.Close(why)
   if not win or not win:IsShown() then return end
+  if at ~= "home" then M.last = at end
   win:Hide()                                                             -- (its page puts away what was going on: OnHide)
   if not why then PlaySound(SOUNDKIT and SOUNDKIT.IG_CHARACTER_INFO_CLOSE or 840) end
   W:Send("WM_DATA")
@@ -211,16 +284,18 @@ end
 W:On("WM_LAND", function() if win and win:IsShown() then local pg = M.pages[at]; if pg and pg.land then W.Try(pg.land, pg.f) end moved() end end)
 W:On("WM_FLY", moved)
 W:On("WM_SCORES", function() W.Throttle("wmboard", 1, M.Draw) end)
-for _, e in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do W:On(e, function() W.After(.2, function() if win then size() end end) end) end
+for _, e in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do W:On(e, function() W.After(.2, function() if win then win.still(); size() end end) end) end
 W:Command("games", "the minigames: Sandworm, Sinkhole, the word of the day and more", function(a)
   local id = (a or ""):lower()
   if id == "button" then W.db.play.on = not W.db.play.on; M.PlayButton(); W:Print(W.db.play.on and (W.InCombat() and "the games button comes back after the fight." or "the games button is there again.") or "the games button is gone. /wmat games still opens them.") return end
   if W.Setup.on then W:Print("close the setup first.") return end
-  if not M.Open(M.pages[id] and id ~= "" and id or "home") then W:Print("not during a fight.") end
+  if not M.Open(M.pages[id] and id or nil) then W:Print("not during a fight.") end
 end)
 
 -- ------------------------------------------------------------------ all games, and the lists beside them
 local function best(g)            -- the line under its name
+  local h = not Z.Air() and M.pages[g.id].held and M.pages[g.id].held()
+  if h then return "Paused: " .. h end
   if g.id == "word" then
     local w = M.Word and M.Word()
     return w and (w.won and "Today: " .. g.fmt(#w.g) or w.done and "Today: not found" or #w.g > 0 and "Today: " .. #w.g .. " of 6 tries" or "Today: not played yet") or ""
@@ -413,6 +488,11 @@ local function settings(P_, changed, side)          -- side = a second column fo
   P_:Check("Show the games button while I play", b.on, function(v) b.on = v; M.PlayButton(); changed() end)
   P_:Note("It opens the games wherever you are, while you wait for a raid for example. Drag it where you want it. It is gone during a fight.")
   P_:Choice("What it looks like", { { "both", "Icon and word" }, { "icon", "Only an icon" }, { "hover", "Under the mouse" } }, b.look, function(v) b.look = v; M.PlayButton(); changed() end)
+  if side then
+    P_:Label("The window", 16, DIM); P_:Gap(26)
+    P_:Note("Drag it by its top bar. Drag its bottom right corner to make it larger or smaller.")
+    P_:Buttons({ { "Back to the middle, normal size", M.Reset, { off = not W.db.play.win, size = 16 } } }, 1, 38)
+  end
   local l = {}
   for id, n in pairs(g.hide) do l[#l + 1] = { id, Safe(n):match("^%S+") or "?" } end
   if #l == 0 then return end
@@ -440,6 +520,7 @@ local function paint(over)
   btn.i:SetVertexColor(r, g, b)
   btn:SetAlpha(W.db.play.look == "hover" and not over and 0 or 1)
 end
+function M.Reset() W.db.play.win = nil; size(); M.Draw() end
 function M.PlayButton()
   local b = W.db.play
   if not W.Has({ "both", "icon", "hover" }, b.look) then b.look = "both" end

@@ -16,6 +16,27 @@ local function clockUp(pg, s, dt)          -- the time counts while you look at 
   local t = M.MMSS(math.floor(s.secs))
   if pg.said ~= t then pg.said = t; M.Say(pg.time, t) end
 end
+-- on the ground a puzzle that was begun waits until you say so, and can't be looked at meanwhile: the clock stands still
+local function wait(f, s)
+  local on = not Z.Air() and not s.done and s.secs >= 3
+  if on and not f.wait then
+    local w = CreateFrame("Frame", nil, f); f.wait = w
+    w:SetAllPoints(); w:SetFrameLevel(f:GetFrameLevel() + 60); w:EnableMouse(true)
+    T.Paint(w, .059, .078, .11, 1, 0)
+    w.a, w.b = M.Text(w, 42, true), M.Text(w, 24, true, GOLD)
+    w.a:SetPoint("TOP", 0, -230); w.b:SetPoint("TOP", w.a, "BOTTOM", 0, -12); w.a:SetJustifyH("CENTER"); w.b:SetJustifyH("CENTER")
+    w.go = M.Button(w, 220, 60, "Resume", function() w:Hide(); M.Draw() end, { main = true, size = 24 }); w.go:SetPoint("TOP", 0, -370)
+  end
+  if not f.wait then return end
+  if on then M.Say(f.wait.a, "Paused"); M.Say(f.wait.b, M.MMSS(math.floor(s.secs))) end
+  f.wait:SetShown(on)
+end
+local function waiting(f) return f and f.wait and f.wait:IsShown() or false end
+local function goOn(f, key)             -- (a key while it waits: Space or Enter goes on, the others are the game's: you can walk)
+  if key ~= "SPACE" and key ~= "ENTER" then return false end
+  f.wait:Hide(); M.Draw()
+  return true
+end
 -- begun and finished on one flight: it counts for that route
 -- -> the route, was it on the ground (or not wholly on one flight)
 local function place(s)
@@ -265,9 +286,13 @@ M.pages.find = {
     f.a, f.drag, f.to, f.said = nil, nil, nil, nil
     local s = findNow()
     if s.done then s = findNew() elseif found(s) == 0 and s.secs < 3 then mark(s) end
+    wait(f, s)
     clockUp(f, s, 0); M.Draw()
   end,
+  held = function() local s = db().find; return type(s.secs) == "number" and s.secs >= 3 and not s.done and M.MMSS(math.floor(s.secs)) or nil end,
+  key = function(f, key) return waiting(f) and goOn(f, key) end,
   step = function(f, dt)
+    if waiting(f) then return end
     local s = findNow()
     down(s)
     if not s.done then clockUp(f, s, dt) end
@@ -368,8 +393,9 @@ M.pages.sud = {
     f.time = M.Text(f, 40, true, GOLD); f.time:SetPoint("TOPLEFT", 830, -34)
     f.l = M.List(f, 830, -98, 690, 1.2)
   end,
-  open = function(f) held = nil; f.said, f.day = nil, Z.Day(); clockUp(f, sudNow(kind), 0); M.Draw() end,
-  step = function(f, dt) local s = sudNow(kind); if not s.done then clockUp(f, s, dt) end if f.day ~= Z.Day() then f.day = Z.Day(); M.Draw() end end,
+  open = function(f) held = nil; f.said, f.day = nil, Z.Day(); local s = sudNow(kind); wait(f, s); clockUp(f, s, 0); M.Draw() end,
+  held = function() local s = db().sud[kind]; return type(s) == "table" and type(s.secs) == "number" and s.secs >= 3 and not s.done and (kind ~= "day" or s.day == Z.Day()) and M.MMSS(math.floor(s.secs)) or nil end,
+  step = function(f, dt) if waiting(f) then return end local s = sudNow(kind); if not s.done then clockUp(f, s, dt) end if f.day ~= Z.Day() then f.day = Z.Day(); M.Draw() end end,
   draw = function(f)
     local s = sudNow(kind)
     local late = kind == "day" and s.day ~= Z.Day()
@@ -404,7 +430,8 @@ M.pages.sud = {
     M.Rows(l, Z.List("s", "day", "guild"), "s", "day", 5, "Nobody has solved it yet.")
     l:End()
   end,
-  key = function(_, key)
+  key = function(f, key)
+    if waiting(f) then return goOn(f, key) end
     local n = key:match("^(%d)$") or key:match("^NUMPAD(%d)$")
     if n then M.SudPut(n ~= "0" and tonumber(n) or nil) return true end
     if key == "BACKSPACE" or key == "DELETE" then M.SudPut(nil) return true end

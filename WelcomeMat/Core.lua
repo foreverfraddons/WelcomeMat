@@ -9,8 +9,8 @@
 local ADDON, W = ...
 _G.WelcomeMat = W
 W.name = ADDON or "WelcomeMat"
-W.version = "0.3.1"
-W.REV = 15
+W.version = "0.3.2"
+W.REV = 16
 W.DIR = "Interface\\AddOns\\" .. W.name .. "\\"
 W.MEDIA = W.DIR .. "Media\\"
 if _G.CommandCenter and _G.CommandCenter.ModuleRev then pcall(_G.CommandCenter.ModuleRev, _G.CommandCenter, "WelcomeMat", W.REV) end
@@ -120,7 +120,7 @@ local DEFAULT = {
   flights = {},          -- ["From>To"] = { s = seconds, n = times, c = copper }
   notes = {},            -- notes to your own characters: { to = guid, from, text, at }
   button = { on = true, look = "both", first = false, x = 40, y = 460, ask = true, min = 10, set = false, list = {} },     -- the scene button
-  play = { on = true, look = "both" },      -- the games button while you play: x, y once it was moved (Games.lua)
+  play = { on = true, look = "both" },      -- the games button while you play: x, y once it was moved, win = place and size of the window (Games.lua)
   saved = {},            -- screens put aside: { name, auto, which, at, q, mark, playOn }, newest first (Layouts.lua)
 }
 local function fill(d, s)

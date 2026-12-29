@@ -37,7 +37,8 @@ local function arena(g)
   end
   local function over(text)
     local v = g.points(st)
-    st.on = false
+    st.on, st.paused = false, nil
+    cover.stop:Hide()
     local new = Z.Add(def.c, v, st.route, nil, not st.air)
     said()
     M.Say(cover.a, text); M.Say(cover.b, def.fmt(v))
@@ -47,6 +48,23 @@ local function arena(g)
     T.SetButton(cover.go, "Play again", function() pg.start() end, { main = true, size = 24 })
     scores()
   end
+  -- on the ground a round waits for you (user 2026-12-29: "should pause when closed and press to resume when reopen")
+  local function wait()
+    st.on, st.paused = false, true
+    if W.Screen.sc and W.Screen.sc.hide then st.names = Z.Names(g.place - 1, true); table.insert(st.names, 1, "You"); g.draw(st) end
+    said()
+    M.Say(cover.a, "Paused"); M.Say(cover.b, def.fmt(g.points(st))); M.Say(cover.c, M.MMSS(max(0, math.ceil(st.left))) .. " left")
+    cover.b:Show(); cover.how:Hide(); cover:Show()
+    cover.l:Begin(); cover.l:End()
+    T.SetButton(cover.go, "Resume", function() pg.resume() end, { main = true, size = 24 }); cover.stop:Show()
+  end
+  function pg.resume()
+    if not st.paused then return end
+    st.on, st.paused, st.t = true, nil, 0
+    cover.stop:Hide(); cover:Hide(); said()
+    T.Blur()
+  end
+  pg.held = function() return st.paused and def.fmt(g.points(st)) or nil end
   function pg.start()
     local l = M.Left()
     st.left = l and W.Clamp(l, 10, ROUND) or ROUND
@@ -54,6 +72,7 @@ local function arena(g)
     st.names = Z.Names(g.place - 1, W.Screen.sc and W.Screen.sc.hide)
     table.insert(st.names, 1, "You")
     st.mx, st.my = 1, 0
+    st.paused = nil; cover.stop:Hide()
     g.reset(st)
     cover:Hide(); said()
     T.Blur()
@@ -80,6 +99,7 @@ local function arena(g)
     cover.c = M.Text(cover, 24, true, GOLD); cover.c:SetPoint("TOP", cover.b, "BOTTOM", 0, -6); cover.c:SetJustifyH("CENTER")
     cover.how = M.Text(cover, 24); cover.how:SetPoint("TOP", cover.a, "BOTTOM", 0, -16); cover.how:SetWidth(660); cover.how:SetJustifyH("CENTER"); M.Say(cover.how, g.how)
     cover.go = M.Button(cover, 220, 60, "Play", nil, { main = true, size = 24 }); cover.go:SetPoint("BOTTOM", 0, 210)
+    cover.stop = M.Button(cover, 220, 46, "End this round", function() if st.paused then over("Stopped") end end, { size = 19 }); cover.stop:SetPoint("BOTTOM", 0, 150); cover.stop:Hide()
     cover.l = M.List(cover, VW / 2 - 340, -(VH - 190), 680, 1.1)
     list = M.List(f, VW + 52, -26, 382, 1.12)
     local low = CreateFrame("Frame", nil, f); low:SetPoint("TOPLEFT", VW + 52, -420); low:SetSize(382, 340)
@@ -98,9 +118,9 @@ local function arena(g)
     g.choice(cover.l, st)
     T.SetButton(cover.go, "Play", function() pg.start() end, { main = true, size = 24 })
   end
-  pg.open = function() st.on = false; first(); scores() end
+  pg.open = function() if st.paused then wait() else st.on = false; first() end scores() end
   pg.draw = scores
-  pg.look = function() if not st.on then g.reset(st); g.draw(st); g.choice(cover.l, st) end end
+  pg.look = function() if not (st.on or st.paused) then g.reset(st); g.draw(st); g.choice(cover.l, st) end end
   function pg.step(_, dt)
     if not st.on then return end
     st.left, dt = st.left - dt, min(dt, .25)
@@ -115,9 +135,10 @@ local function arena(g)
     if st.t > .25 then st.t = 0; said() end
     if st.dead then over(g.lost) elseif st.left <= 0 then over("Time") elseif g.empty and g.empty(st) then over("Nothing left to swallow") end
   end
-  pg.key = function(_, key) if (key == "SPACE" or key == "ENTER") and not st.on then pg.start() return true end return key == "SPACE" end
-  -- (going away or landing in the middle of a round: what you have counts)
-  pg.close = function() if st.on then over("Stopped") end end
+  pg.key = function(_, key) if (key == "SPACE" or key == "ENTER") and not st.on then if st.paused then pg.resume() else pg.start() end return true end return key == "SPACE" end
+  -- (going away in the air or landing in the middle of a round: what you have counts. On the ground it waits, until you log out)
+  pg.close = function() if st.on then if st.air then over("Stopped") else wait() end end end
+  W:On("PLAYER_LOGOUT", function() if st.on or st.paused then st.on, st.paused = false, nil; Z.Add(def.c, g.points(st), st.route, nil, not st.air) end end)
   pg.land = function() if st.on and st.air then over("You have landed") end end
   return pg
 end
