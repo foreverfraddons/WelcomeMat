@@ -121,17 +121,18 @@ function SCENE.night(P, s, o, sc)
   P:Check("Open when I log out", sc.on, o("on"))
   P:Note("It shows during the 20 seconds of logging out. In a city or an inn the game logs you out at once: then there is nothing to show it in. Moving stops the logout, as always.")
 end
-function SCENE.photo(P) P:Note("Open it with the scene button or /wmat photo. Everybody in your group who is near stands in it.") end
+function SCENE.photo(P) P:Note("Open it with the scene button or /welcome photo. Everybody in your group who is near stands in it.") end
 function SCENE.brk(P, s, o, sc)
   local b = W.db.button
   local function re(fn) return function(v) fn(v); C.Button(); C.Keys(); X.draw() end end
   P:Check("Hide names, gold and mail (for a stream)", sc.hide, o("hide"))
   P:Check("Set me to away with a message", sc.away, o("away"))
   if sc.away then P:Edit("The message", sc.awayT ~= "" and sc.awayT or "Back in a moment", o("awayT", false), 100) end
-  P:Note("Start it with the button below, or type /wmat break 10.")
+  P:Note("Start it with the button below, or type /welcome break 10.")
   P:Head("The scene button")
   P:Check("Show the scene button while I play", b.on, re(function(v) b.on = v end))
-  P:Note("Turn it off and it is gone. Its keys and /wmat break still work. Drag it where you want it while you play.")
+  P:Note("Turn it off and it is gone. Its keys and /welcome break still work. Drag it where you want it while you play.")
+  if W.Bars() then P:Note("It can sit in a data bar too. In EllesmereUI's Data Bars, add a Broker Plugin block and pick Welcome Mat Scenes.") end
   P:Choice("What it looks like", { { "both", "Icon and word" }, { "icon", "Only an icon" }, { "hover", "Under the mouse" } }, b.look, re(function(v) b.look = v end))
   P:Choice("One press goes to", { { false, "The list" }, { true, "My first scene" } }, b.first, re(function(v) b.first = v end))
   P:Check("Ask how long a break takes: 5, 10, 15 or 30 minutes", b.ask, re(function(v) b.ask = v end))

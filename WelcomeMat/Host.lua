@@ -22,8 +22,13 @@ local function drag()
   W.db.minimap.angle = math.deg((math.atan2 or math.atan)(cy / s - my, cx / s - mx)) % 360
   place()
 end
+local function click(_, b)
+  GameTooltip:Hide()
+  if b == "RightButton" then if not W.Screen.Open("login") then W:Print("not during a fight.") end else W.Setup.Toggle() end
+end
 local function build()
   btn = CreateFrame("Button", "WelcomeMatMinimapButton", Minimap)
+  _G["LibDBIcon10_Welcome Mat"] = btn            -- (Command Center looks for the button of the data bar's launcher under this name, to not show both)
   btn:SetSize(31, 31)
   btn:SetFrameStrata("MEDIUM"); btn:SetFrameLevel(8)
   btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -44,9 +49,7 @@ local function build()
     ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
     ring:SetSize(53, 53); ring:SetPoint("TOPLEFT")
   end
-  btn:SetScript("OnClick", function(_, b)
-    if b == "RightButton" then if not W.Screen.Open("login") then W:Print("not during a fight.") end else W.Setup.Toggle() end
-  end)
+  btn:SetScript("OnClick", click)
   btn:SetScript("OnDragStart", function(s) s:SetScript("OnUpdate", drag) end)
   btn:SetScript("OnDragStop", function(s) s:SetScript("OnUpdate", nil) end)
   btn:SetScript("OnEnter", function(s)
@@ -68,6 +71,40 @@ local function minimap()
 end
 W:Command("minimap", "the minimap button on / off", function() W.db.minimap.hide = not W.db.minimap.hide; minimap() end)
 
+-- The three buttons in data bars (user 2026-12-30: "make all the on screen button compatible with the ellesmere databar"). EllesmereUI's
+-- block "Broker Plugin" lists every LibDataBroker object, and so do Titan Panel, Bazooka and others. The library comes with those bars;
+-- without one nothing happens here. Only the first is a "launcher": Junk Drawer shows one icon for each addon.
+local bars
+local tinted = {}
+function W.Bars() return bars and true or false end
+-- (their icons have the colour of the buttons on the screen)
+function W.BarColour()
+  if not tinted[1] then return end
+  local r, g, b = W.Theme.Hex(W.Layouts.Accent(W.Look().login))
+  for _, o in ipairs(tinted) do if o.iconR ~= r or o.iconG ~= g or o.iconB ~= b then o.iconR, o.iconG, o.iconB = r, g, b end end
+end
+local function broker()
+  if bars then return end
+  local LS = rawget(_G, "LibStub")
+  local ok, lib = false, nil
+  if LS then ok, lib = pcall(LS.GetLibrary, LS, "LibDataBroker-1.1", true) end
+  if not (ok and lib) then return end
+  bars = true
+  local function add(name, kind, text, icon, tint, fn, lines)
+    if lib:GetDataObjectByName(name) then return end
+    local done, o = pcall(lib.NewDataObject, lib, name, {
+      type = kind, label = name, text = text, icon = icon,
+      OnClick = function(at, m) W.Try(fn, at, m) end,
+      OnTooltipShow = function(tt) tt:AddLine(name, 1, 1, 1); for _, l in ipairs(lines) do tt:AddLine(l, .8, .8, .8) end end,
+    })
+    if done and o and tint then tinted[#tinted + 1] = o end
+  end
+  add("Welcome Mat", "launcher", "Welcome Mat", W.MEDIA .. "icon", false, click, { "Left-click: set up your screens", "Right-click: look at your login screen" })
+  if W.Scenes then add("Welcome Mat Scenes", "data source", "Scenes", W.Theme.Icon("brb"), true, W.Scenes.Click, { "Click: pick one", "Right-click: change the list" }) end
+  if W.Games and W.Games.Click then add("Welcome Mat Games", "data source", "Games", W.Theme.Icon("play"), true, W.Games.Click, { "Click: open or close them", "Right-click: settings" }) end
+  W.BarColour()
+end
+
 local tool
 local function register()
   local CC = _G.CommandCenter
@@ -83,6 +120,7 @@ local function register()
 end
 W:On("PLAYER_LOGIN", function()
   register(); minimap()
+  W.Try(broker); W.After(5, function() W.Try(broker) end)
   -- (new files are only read when the game itself starts: after an update with just a /reload the older part goes on alone)
   if not W.Tools or not (W.Games and W.Games.pages.sud) then W.After(6, function() W:Print("the update needs one more step: close the game fully and start it again. Until then the new pieces and scenes aren't there.") end) end
 end)

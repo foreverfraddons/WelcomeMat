@@ -287,7 +287,7 @@ W:On("WM_SCORES", function() W.Throttle("wmboard", 1, M.Draw) end)
 for _, e in ipairs({ "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do W:On(e, function() W.After(.2, function() if win then win.still(); size() end end) end) end
 W:Command("games", "the minigames: Sandworm, Sinkhole, the word of the day and more", function(a)
   local id = (a or ""):lower()
-  if id == "button" then W.db.play.on = not W.db.play.on; M.PlayButton(); W:Print(W.db.play.on and (W.InCombat() and "the games button comes back after the fight." or "the games button is there again.") or "the games button is gone. /wmat games still opens them.") return end
+  if id == "button" then W.db.play.on = not W.db.play.on; M.PlayButton(); W:Print(W.db.play.on and (W.InCombat() and "the games button comes back after the fight." or "the games button is there again.") or "the games button is gone. /welcome games still opens them.") return end
   if W.Setup.on then W:Print("close the setup first.") return end
   if not M.Open(M.pages[id] and id or nil) then W:Print("not during a fight.") end
 end)
@@ -487,6 +487,7 @@ local function settings(P_, changed, side)          -- side = a second column fo
   local b = W.db.play
   P_:Check("Show the games button while I play", b.on, function(v) b.on = v; M.PlayButton(); changed() end)
   P_:Note("It opens the games wherever you are, while you wait for a raid for example. Drag it where you want it. It is gone during a fight.")
+  if W.Bars() then P_:Note("It can sit in a data bar too. In EllesmereUI's Data Bars, add a Broker Plugin block and pick Welcome Mat Games.") end
   P_:Choice("What it looks like", { { "both", "Icon and word" }, { "icon", "Only an icon" }, { "hover", "Under the mouse" } }, b.look, function(v) b.look = v; M.PlayButton(); changed() end)
   if side then
     P_:Label("The window", 16, DIM); P_:Gap(26)
@@ -503,7 +504,7 @@ local function settings(P_, changed, side)          -- side = a second column fo
   if side and #l > 12 then Q_:Note(#l - 12 .. " more: press the X of one to see the next.") end
 end
 W.Setup.x.OWN.memory = function(P_, m)
-  P_:Note((m.d == "head" and "As a headline it only tells you about them: choose Small tile or In full to play from here." or "Press a game to play it.") .. " /wmat games opens them without a screen.")
+  P_:Note((m.d == "head" and "As a headline it only tells you about them: choose Small tile or In full to play from here." or "Press a game to play it.") .. " /welcome games opens them without a screen.")
   settings(P_, W.Setup.x.changed)
 end
 M.pages.set = { n = "Settings of the games", ic = "hammer",
@@ -520,6 +521,11 @@ local function paint(over)
   btn.i:SetVertexColor(r, g, b)
   btn:SetAlpha(W.db.play.look == "hover" and not over and 0 or 1)
 end
+function M.Click(_, m)
+  GameTooltip:Hide()
+  if m ~= "RightButton" and M.Showing() then M.Close() return end
+  if not M.Open(m == "RightButton" and "set" or nil) then W:Print(W.Setup.on and "close the setup first." or "not during a fight.") end
+end
 function M.Reset() W.db.play.win = nil; size(); M.Draw() end
 function M.PlayButton()
   local b = W.db.play
@@ -531,10 +537,7 @@ function M.PlayButton()
     btn:RegisterForClicks("LeftButtonUp", "RightButtonUp"); btn:RegisterForDrag("LeftButton")
     btn.i = btn:CreateTexture(nil, "ARTWORK"); btn.i:SetTexture(T.Icon("play")); btn.i:SetSize(18, 18)
     btn.t = T.Text(btn, 15, "b", true); btn.t:SetPoint("LEFT", 36, 0); btn.t:SetJustifyV("MIDDLE")
-    btn:SetScript("OnClick", function(_, m)
-      GameTooltip:Hide()
-      if m == "RightButton" then M.Open("set") elseif M.Showing() then M.Close() else M.Open() end
-    end)
+    btn:SetScript("OnClick", M.Click)
     btn:SetScript("OnEnter", function(s)
       paint(true)
       GameTooltip:SetOwner(s, "ANCHOR_RIGHT"); GameTooltip:AddLine("Welcome Mat games", 1, 1, 1); GameTooltip:AddLine("Click: open or close them. Drag: move this button.", .8, .8, .8); GameTooltip:AddLine("Right-click: settings, or turn this button off", .8, .8, .8); GameTooltip:Show()

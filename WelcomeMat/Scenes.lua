@@ -163,13 +163,13 @@ W:On("PLAYER_ENTERING_WORLD", function(_, reload)          -- (/reload in the mi
   if not reload or type(b) ~= "table" or (tonumber(b.till) or 0) <= W.Now() then if not reload then W.db.brk = nil end return end
   W.After(4, function() C.resume = nil; if not S.Showing() and not W.Setup.on and W.db.brk == b then S.Open("brk") end end)
 end)
-W:Command("break", "a break with a countdown: /wmat break 10 (minutes), /wmat break off", function(a)
+W:Command("break", "a break with a countdown: /welcome break 10 (minutes), /welcome break off", function(a)
   if a == "off" then if S.Showing() == "brk" then S.Close("button") end W.db.brk = nil return end
   C.Break(tonumber(a))
 end)
 W:Command("photo", "your group side by side", function() open("photo") end)
--- /wmat level = look at it; off, on, every, every 10, from 20, 60, 20 40 60 = when it opens
-W:Command("level", "look at your level up screen; /wmat level off, on, every, every 10, from 20, 60 or 20 40 60 says when it opens", function(a)
+-- /welcome level = look at it; off, on, every, every 10, from 20, 60, 20 40 60 = when it opens
+W:Command("level", "look at your level up screen; /welcome level off, on, every, every 10, from 20, 60 or 20 40 60 says when it opens", function(a)
   a = (a or ""):lower()
   if a == "" then open("level", "look") return end
   local sc = W.Look().level.sc
@@ -189,7 +189,7 @@ W:Command("level", "look at your level up screen; /wmat level off, on, every, ev
   elseif a:find("^[%d,;/ ]+$") and #C.Levels({ lvls = a }) > 0 then
     local l = C.Levels({ lvls = a })
     if #l == 1 and l[1] == C.TOP then sc.on, sc.often = true, "max" else sc.on, sc.often, sc.lvls = true, "mine", table.concat(l, ", ") end
-  else W:Print("say /wmat level off, on, every, every 10, from 20, every 10 from 20, 60, or your own levels like 20 40 60.") return end
+  else W:Print("say /welcome level off, on, every, every 10, from 20, every 10 from 20, 60, or your own levels like 20 40 60.") return end
   sc.big = sc.often == "step" and sc.step == 10
   if W.Setup.on then W.Setup.code = nil; W.Setup.x.draw() end
   local w = C.When(sc)
@@ -200,6 +200,7 @@ for id, t in pairs({ flight = "look at your flight screen", night = "look at you
 -- ------------------------------------------------------------------ the button while you play
 -- W.db.button = { on, look = "both" / "icon" / "hover", first, ask, min, x, y, list = { { k, key } } }; k = a scene, "p_afk1" (ready-made), "s12" (saved)
 local btn, menu, cards
+local from                      -- what the list was opened on: the button, or a block of a data bar (Host.lua)
 local DESC = { brk = "A big countdown", photo = "Your group side by side", login = "Your login screen", afk = "Your AFK screen", p_afk7 = "Camera, music, sitting down" }
 function C.Name(k)
   local s, id, p = L.Scene(k), k:match("^s(%d+)$"), k:match("^p_(%w+)$")
@@ -251,23 +252,27 @@ local function fillMenu(ask)
   for i = #l + 1, #menu.rows do menu.rows[i]:Hide() end
   menu:SetSize(256, 8 + #l * 50)
 end
-local function toggle()
+local function toggle(at)
   if menu and menu:IsShown() then menu:Hide() return end
+  if W.InCombat() then W:Print("not during a fight.") return end
+  from = at or btn
+  if not from then return end
   local b = W.db.button
   if b.first and b.list[1] then local e = b.list[1]; if not (e.k == "brk" and b.ask) then C.Go(e.k) return end end
   if not menu then
     menu = CreateFrame("Frame", "WelcomeMatSceneList", UIParent); menu:SetFrameStrata("DIALOG"); menu:EnableMouse(true); menu:SetClampedToScreen(true); menu.rows = {}
     T.Paint(menu, .03, .045, .065, .94, 0)
     menu:SetScript("OnHide", function() if btn then C.Paint() end end)
-    W:On("GLOBAL_MOUSE_DOWN", function() if menu:IsShown() and not menu:IsMouseOver() and not (btn and btn:IsMouseOver()) then menu:Hide() end end)
+    W:On("GLOBAL_MOUSE_DOWN", function() if menu:IsShown() and not menu:IsMouseOver() and not (from and from:IsMouseOver()) then menu:Hide() end end)
   end
   fillMenu(b.first and b.list[1] and b.list[1].k == "brk")
   menu:ClearAllPoints()
-  local up = (btn:GetBottom() or 0) < (UIParent:GetHeight() or 768) / 2
-  menu:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", btn, up and "TOPLEFT" or "BOTTOMLEFT", 0, up and 6 or -6)
+  local up = (from:GetBottom() or 0) * from:GetEffectiveScale() < (UIParent:GetHeight() or 768) * UIParent:GetEffectiveScale() / 2
+  menu:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT", from, up and "TOPLEFT" or "BOTTOMLEFT", 0, up and 6 or -6)
   menu:Show()
 end
 C.Toggle = toggle
+function C.Click(at, m) GameTooltip:Hide(); if m == "RightButton" then W.Setup.Open("brk") else toggle(at) end end
 local function paint(over)
   local r, g, b = T.Hex(L.Accent(W.Look().login))
   T.Paint(btn, .03, .045, .065, over and .95 or .78, 0, true, r, g, b, over and 1 or .6)
@@ -277,14 +282,15 @@ end
 function C.Paint() paint(btn:IsMouseOver()) end
 function C.Button()
   local b = W.db.button
-  if not b.on or W.InCombat() then if btn then btn:Hide() end if menu then menu:Hide() end return end
+  if W.BarColour then W.BarColour() end
+  if not b.on or W.InCombat() then if btn then btn:Hide() end if menu and (from == btn or W.InCombat()) then menu:Hide() end return end
   if not btn then
     btn = CreateFrame("Button", "WelcomeMatScenes", UIParent)
     btn:SetFrameStrata("MEDIUM"); btn:SetMovable(true); btn:SetClampedToScreen(true)
     btn:RegisterForClicks("LeftButtonUp", "RightButtonUp"); btn:RegisterForDrag("LeftButton")
     btn.i = btn:CreateTexture(nil, "ARTWORK"); btn.i:SetTexture(T.Icon("brb")); btn.i:SetSize(18, 18)
     btn.t = T.Text(btn, 15, "b", true); btn.t:SetPoint("LEFT", 36, 0); btn.t:SetJustifyV("MIDDLE"); btn.t:SetText("Scenes")
-    btn:SetScript("OnClick", function(_, m) if m == "RightButton" then W.Setup.Open("brk") else toggle() end end)
+    btn:SetScript("OnClick", C.Click)
     btn:SetScript("OnEnter", function(s)
       paint(true)
       GameTooltip:SetOwner(s, "ANCHOR_RIGHT"); GameTooltip:AddLine("Welcome Mat scenes", 1, 1, 1); GameTooltip:AddLine("Click: pick one. Drag: move this button.", .8, .8, .8); GameTooltip:AddLine("Right-click: change the list, or turn this button off", .8, .8, .8); GameTooltip:Show()
@@ -322,4 +328,4 @@ W:On("PLAYER_LOGIN", function() C.Button(); C.Keys() end)
 W:On("PLAYER_ENTERING_WORLD", function() W.After(3, C.Button) end)            -- (its word again: a font can be late right after login)
 W:On("PLAYER_REGEN_DISABLED", function() if btn then btn:Hide() end if menu then menu:Hide() end end)
 W:On("PLAYER_REGEN_ENABLED", function() C.Button(); if C.keysDue then C.Keys() end end)
-W:Command("button", "the scene button on / off", function() W.db.button.on = not W.db.button.on; C.Button(); W:Print(W.db.button.on and "the scene button is there again." or "the scene button is gone. /wmat break still works.") end)
+W:Command("button", "the scene button on / off", function() W.db.button.on = not W.db.button.on; C.Button(); W:Print(W.db.button.on and "the scene button is there again." or "the scene button is gone. /welcome break still works.") end)

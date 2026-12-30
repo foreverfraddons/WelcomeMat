@@ -9,8 +9,8 @@
 local ADDON, W = ...
 _G.WelcomeMat = W
 W.name = ADDON or "WelcomeMat"
-W.version = "0.3.2"
-W.REV = 16
+W.version = "0.3.3"
+W.REV = 17
 W.DIR = "Interface\\AddOns\\" .. W.name .. "\\"
 W.MEDIA = W.DIR .. "Media\\"
 if _G.CommandCenter and _G.CommandCenter.ModuleRev then pcall(_G.CommandCenter.ModuleRev, _G.CommandCenter, "WelcomeMat", W.REV) end
@@ -151,16 +151,34 @@ function W.Char()
   return c
 end
 
--- ------------------------------------------------------------------ /welcomemat, /wmat
+-- ------------------------------------------------------------------ /welcome
 W.commands = {}
 function W:Command(word, help, fn) W.commands[#W.commands + 1] = { word, help, fn } end
+-- User 2026-12-30: "/wm or /welcome" instead of /welcomemat. /wm can't be had: the game takes it first, for world markers. /welcome is
+-- the game's emote ("you are welcome"), so with one of our words it is ours and with anything else it stays the emote.
 _G.SLASH_WELCOMEMAT1, _G.SLASH_WELCOMEMAT2 = "/welcomemat", "/wmat"
-SlashCmdList.WELCOMEMAT = function(msg)
-  local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
-  cmd = cmd:lower()
-  if cmd == "" then W.Setup.Toggle() return end
-  for _, c in ipairs(W.commands) do if c[1] == cmd then c[3](rest) return end end
+_G.SLASH_WELCOMEMATSHORT1 = "/welcome"
+W:Command("setup", "set up your screens", function() W.Setup.Toggle() end)
+local function run(cmd, rest)
+  for _, c in ipairs(W.commands) do if c[1] == cmd then c[3](rest) return true end end
+end
+local function help()
   W:Print("commands:")
-  W:Print("  /wmat - set up your screens")
-  for _, c in ipairs(W.commands) do W:Print("  /wmat " .. c[1] .. " - " .. c[2]) end
+  for _, c in ipairs(W.commands) do W:Print("  /welcome " .. c[1] .. " - " .. c[2]) end
+end
+local function split(msg)
+  local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+  return cmd:lower(), rest
+end
+SlashCmdList.WELCOMEMAT = function(msg)
+  local cmd, rest = split(msg)
+  if cmd == "" then W.Setup.Toggle() return end
+  if not run(cmd, rest) then help() end
+end
+SlashCmdList.WELCOMEMATSHORT = function(msg)
+  local cmd, rest = split(msg)
+  if cmd == "help" then help() return end
+  if cmd ~= "" and run(cmd, rest) then return end
+  local fn = C_ChatInfo and C_ChatInfo.PerformEmote or _G.DoEmote
+  if fn then pcall(fn, "WELCOME", msg) end
 end

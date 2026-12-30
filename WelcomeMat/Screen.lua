@@ -430,5 +430,5 @@ W:Command("afk", "look at your AFK screen", function() if not S.Open("afk") then
 W:Command("off", "stop all screens from opening by themselves", function()
   for _, s in ipairs(L.SCENES) do W.Look()[s.id].sc.on = false end
   for _, k in ipairs({ "login", "afk", "both" }) do W.Look()[k].sc.on = false end
-  W:Print("the screens stay closed now. /wmat turns them on again (tab Screen).")
+  W:Print("the screens stay closed now. /welcome setup turns them on again (tab Screen).")
 end)

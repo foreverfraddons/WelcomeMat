@@ -10,7 +10,7 @@ An addon for **World of Warcraft: Forever**: a welcome screen when you log in, a
 - **Six minigames for the wait:** Sandworm (eat, grow, cut the others off), Sinkhole (swallow a whole town), a Word of the Day from Azeroth, word search, sudoku and memory. A Games button opens them while you play, for example while you wait for a raid. Every flight route has a high score list of its own, and games on the ground have separate ones, shared with guild, group and Battle.net friends who have Welcome Mat. You can turn the sharing off. A game on the ground pauses when you close it. Move the window by its top bar and resize it by its corner.
 - **A new level:** a big number with rings, rays and embers, what you gained, what is new for you, and what you can do now. It waits until you are out of the fight. Turn it off, or choose when: every level, every few levels, from a level you choose, only at 60, or your own list.
 - **Good night:** what you did, while the game logs you out.
-- **A break:** a big countdown for a stream or a pause (`/wmat break 10`), with names, gold and mail hidden.
+- **A break:** a big countdown for a stream or a pause (`/welcome break 10`), with names, gold and mail hidden.
 - **Group photo:** your group side by side as live models.
 - **The scene button** opens a break, a ready-made screen or one you saved while you play. Move it, give its scenes keys, or turn it off.
 - **Start from a ready-made one:** 27 layouts, or an empty screen. Login and AFK can differ or be the same, and each character can have its own.
@@ -28,16 +28,19 @@ An addon for **World of Warcraft: Forever**: a welcome screen when you log in, a
 **EverArrow** (leads you to your quest), **Questicus** (your route), **EyeKneed** (finds a repair vendor, a mailbox or a trainer), **AltOrders** (work orders) and **ForeverDB** (dungeons, quest chains, upgrades, spells to learn, and how long a flight takes). None of them is needed: what requires one is greyed out and says so.
 
 ## Using it
-- `/wmat` or `/welcomemat` - build your screens. Hold **Space** there to hide the menu.
-- `/wmat login`, `/wmat afk` - look at them
-- `/wmat break 10` - a break of 10 minutes; `/wmat break off` ends it
-- `/wmat games` - the minigames, with or without a screen; `/wmat games button` - the Games button on or off
-- `/wmat photo` - the group photo
-- `/wmat flight`, `/wmat level`, `/wmat night` - look at those scenes
-- `/wmat level off`, `on`, `every`, `every 10`, `every 10 from 20`, `60` or `20 40 60` - when the level up screen opens
-- `/wmat button` - the scene button on or off
-- `/wmat off` - they no longer open by themselves
-- `/wmat minimap` - the minimap button on or off
+- `/welcome setup` - build your screens. `/wmat` does the same (`/welcome` alone is still the game's emote). Hold **Space** there to hide the menu.
+- `/welcome login`, `/welcome afk` - look at them
+- `/welcome break 10` - a break of 10 minutes; `/welcome break off` ends it
+- `/welcome games` - the minigames, with or without a screen; `/welcome games button` - the Games button on or off
+- `/welcome photo` - the group photo
+- `/welcome flight`, `/welcome level`, `/welcome night` - look at those scenes
+- `/welcome level off`, `on`, `every`, `every 10`, `every 10 from 20`, `60` or `20 40 60` - when the level up screen opens
+- `/welcome button` - the scene button on or off
+- `/welcome off` - they no longer open by themselves
+- `/welcome minimap` - the minimap button on or off
+- `/welcome reset` - back to the screens it came with; `/welcome help` - all of these in the game
+
+In a data bar that takes LibDataBroker plugins, such as EllesmereUI's Data Bars (Broker Plugin block), you can add Welcome Mat, Welcome Mat Scenes and Welcome Mat Games.
 
 **Your own pictures and songs** go into `Interface\AddOns\WelcomeMat\Media\Images` (.png, .tga, .jpg, .blp) and `Media\Music` (.mp3, .ogg). Close the game fully and start it again, then type the file's name in the setup. Keep a copy elsewhere: an update can empty these folders.
 

@@ -851,8 +851,8 @@ U.x = { setting = setting, changed = changed, option = option, q = q, look = loo
   draw = function(t) draw(t) end, parts = function() return stage, root, panel end, grabbing = function() return grab ~= nil or pull ~= nil end, snap = function() U.snapAt = nil; U.Snap() end }
 function U.Toggle() if U.on then U.Close() else U.Open() end end
 W:Command("reset", "go back to the screens it came with", function(a)
-  if a ~= "yes" then W:Print("this puts back the screens it came with. Type /wmat reset yes if you are sure.") return end
+  if a ~= "yes" then W:Print("this puts back the screens it came with. Type /welcome reset yes if you are sure.") return end
   L.Keep(L.ALL, true)
   put({}); if U.on then U.Draw(true) end
-  W:Print("your screens are as they came. The ones you had are kept: /wmat, then Saved.")
+  W:Print("your screens are as they came. The ones you had are kept: /welcome setup, then Saved.")
 end)
