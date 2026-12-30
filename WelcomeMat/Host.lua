@@ -1,19 +1,14 @@
--- The minimap button, Welcome Mat's place in Command Center.
+-- The minimap button, and the buttons in data bars.
 local W = WelcomeMat
 local btn
 
 local function place()
   local at = W.db.minimap.angle or 200
   local a = math.rad(at)
-  local CC, x, y = _G.CommandCenter, nil, nil
-  if CC and CC.MinimapEdge then local ok, a1, b1 = pcall(CC.MinimapEdge, at, 10); if ok and type(a1) == "number" and type(b1) == "number" then x, y = a1, b1 end end
-  if not x then
-    local c, s, r = math.cos(a), math.sin(a), (Minimap:GetWidth() or 140) / 2 + 10
-    if GetMinimapShape and GetMinimapShape() == "SQUARE" then local m = math.max(math.abs(c), math.abs(s)); c, s = c / m, s / m end
-    x, y = c * r, s * r
-  end
+  local c, s, r = math.cos(a), math.sin(a), (Minimap:GetWidth() or 140) / 2 + 10
+  if GetMinimapShape and GetMinimapShape() == "SQUARE" then local m = math.max(math.abs(c), math.abs(s)); c, s = c / m, s / m end
   btn:ClearAllPoints()
-  btn:SetPoint("CENTER", Minimap, "CENTER", x, y)
+  btn:SetPoint("CENTER", Minimap, "CENTER", c * r, s * r)
 end
 local function drag()
   local mx, my = Minimap:GetCenter()
@@ -28,7 +23,7 @@ local function click(_, b)
 end
 local function build()
   btn = CreateFrame("Button", "WelcomeMatMinimapButton", Minimap)
-  _G["LibDBIcon10_Welcome Mat"] = btn            -- (Command Center looks for the button of the data bar's launcher under this name, to not show both)
+  _G["LibDBIcon10_Welcome Mat"] = btn            -- (addons that collect icons, as Junk Drawer, look for a launcher's minimap button under this name, to not show both)
   btn:SetSize(31, 31)
   btn:SetFrameStrata("MEDIUM"); btn:SetFrameLevel(8)
   btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -60,8 +55,6 @@ local function build()
     GameTooltip:Show()
   end)
   btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  local CC = _G.CommandCenter
-  if CC and CC.OnMinimapChange then pcall(CC.OnMinimapChange, CC, place) end
 end
 local function minimap()
   if W.db.minimap.hide then if btn then btn:Hide() end return end
@@ -105,21 +98,8 @@ local function broker()
   W.BarColour()
 end
 
-local tool
-local function register()
-  local CC = _G.CommandCenter
-  if tool or not (type(CC) == "table" and CC.RegisterTool) then return end
-  local ok, v = pcall(CC.RegisterTool, CC, {
-    label = "Welcome Mat", desc = "Your welcome screen at login and your AFK screen: build, change and share them",
-    icon = W.MEDIA .. "i_welcomemat", tint = true, window = "WelcomeMatSetup",
-    available = function() return true end,
-    isOn = function() return W.Setup.on end,
-    set = function(on) if on then W.Setup.Open() else W.Setup.Close() end end,
-  })
-  tool = ok and v and true or nil
-end
 W:On("PLAYER_LOGIN", function()
-  register(); minimap()
+  minimap()
   W.Try(broker); W.After(5, function() W.Try(broker) end)
   -- (new files are only read when the game itself starts: after an update with just a /reload the older part goes on alone)
   if not W.Tools or not (W.Games and W.Games.pages.sud) then W.After(6, function() W:Print("the update needs one more step: close the game fully and start it again. Until then the new pieces and scenes aren't there.") end) end

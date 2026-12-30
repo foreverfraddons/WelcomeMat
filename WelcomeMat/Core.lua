@@ -3,17 +3,16 @@
 -- Core: namespace, events, small helpers, saved data, the slash command.
 --   Layouts  every piece's options, ready-made screens     Share   codes to copy and paste     Theme   fonts and controls
 --   Log      what happened (whispers, sales, sessions)     Data    what each piece says         Scene   camera, pose, music
---   Pieces   drawing them     Screen   opening and closing, the watermark     Setup   building your own     Host   button, Command Center
+--   Pieces   drawing them     Screen   opening and closing, the watermark     Setup   building your own     Host   minimap button, data bars
 --   Games    the minigames: the piece, the window, the lists     Scores   who has what, telling each other     Arena   Sandworm, Sinkhole     Puzzles   word of the day, word search, sudoku, memory     Words   their words and numbers
 --   Facts    ForeverDB, levels, flights, days     Extra   the pieces since 0.2     Scenes   flight, level up, good night, break, the scene button     Tools   rules, pages, camera shots, guide lines, styles
 local ADDON, W = ...
 _G.WelcomeMat = W
 W.name = ADDON or "WelcomeMat"
-W.version = "0.3.3"
-W.REV = 17
+W.version = "0.3.4"
+W.REV = 18
 W.DIR = "Interface\\AddOns\\" .. W.name .. "\\"
 W.MEDIA = W.DIR .. "Media\\"
-if _G.CommandCenter and _G.CommandCenter.ModuleRev then pcall(_G.CommandCenter.ModuleRev, _G.CommandCenter, "WelcomeMat", W.REV) end
 
 -- values the game hides from addons at times: never used
 function W.Secret(v) return v ~= nil and issecretvalue ~= nil and issecretvalue(v) or false end
@@ -75,7 +74,7 @@ function W.Lasts(s)
   return d .. (d == 1 and " day" or " days")
 end
 -- "Baelgor Spiritbane": WoW Forever's surname is UnitName's second value; should this client keep it elsewhere, the other places
--- are asked too (as AltOrders and Command Center do). Never the realm. -> whole name, first name
+-- are asked too (as AltOrders does). Never the realm. -> whole name, first name
 function W.MyName()
   local function ask(fn, ...)
     if type(fn) ~= "function" then return nil end
@@ -103,8 +102,8 @@ local ADDONS = {
   AltOrders = function() return _G.AltOrders end,
   ForeverDB = function() return W.Facts and W.Facts.Has() and W.Facts or nil end,      -- (only loaded when something needs it)
   ["Psst!"] = function()                    -- (CC Messenger until December 2026)
-    local a, b = _G.CommandCenter, _G.PsstMessenger or _G.CCMessenger
-    return type(a) == "table" and a.ShowMessenger and a or type(b) == "table" and b.ShowMessenger and b or nil
+    local a = _G.PsstMessenger or _G.CCMessenger
+    return type(a) == "table" and a.ShowMessenger and a or nil
   end,
 }
 function W.Addon(name) local f = ADDONS[name]; local a = f and f(); return type(a) == "table" and a or nil end
